@@ -757,11 +757,11 @@ public class MainActivity extends Activity {
         add(Ui.tilePair(this, tileL, tileR, Ui.Space.BLOCK), Ui.Space.BLOCK);
         int reportDefault = ReportViews.defaultOffset(s, recs, LocalDate.now(zone), zone);
         add(homeEntry(new Sumsumi(this, Sumsumi.Mood.OKAY, true).prop(topCategoryProp(s, recs, reportDefault)), null,
-                reportDefault < 0 ? "지난달 소비 돌아보기" : "이번 달 소비 돌아보기", HOME_REPORT_BG, HOME_REPORT_SUB,
+                reportDefault < 0 ? "지난달 소비 돌아보기" : "이번 달 소비 돌아보기", Ui.REPORT_BG, Ui.REPORT_FG, Ui.REPORT_FG,
                 v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), Ui.Space.BLOCK);
         add(homeEntry(new Sumsumi(this, st.prevented == 0 ? Sumsumi.Mood.NORMAL : Sumsumi.Mood.PROUD, true), "이번 달 멈춘 결제",
                 st.prevented == 0 ? "멈춘 결제가 여기 쌓여요" : st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요",
-                Ui.GREEN, Ui.ON_HERO_SUB, v -> open(PAGE_STOPPED)), Ui.Space.BLOCK);
+                Ui.BRAND_LIGHT, Ui.GREEN, Ui.GREEN, v -> open(PAGE_STOPPED)), Ui.Space.BLOCK);
         add(Ui.sectionHeader(this, "결제 내역", "더보기 ›", v -> open(PAGE_RECORDS)), Ui.Space.BLOCK);
         add(recentRecordsCard(recs), Ui.Space.BLOCK);
 
@@ -810,12 +810,8 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    /** 홈 "소비 돌아보기" 입구: 진한 파랑 바탕 + 흰 글자 (아래 진한 초록 "멈춘 결제"와 구분). */
-    private static final int HOME_REPORT_BG = android.graphics.Color.parseColor("#3B6EA5");
-    private static final int HOME_REPORT_SUB = android.graphics.Color.parseColor("#DCE8F5");
-
-    /** 홈 입구 카드: 진한 색 바탕 · 왼쪽 숨숨이 · (작은 머리말) · 흰 굵은 제목 · 오른쪽 큰 화살표. */
-    private View homeEntry(View lead, String caption, String title, int bg, int subColor, View.OnClickListener click) {
+    /** 홈 입구 칸: 연한 색 바탕 · 왼쪽 숨숨이 · (작은 머리말) · 귀여운 글꼴 제목 · 위아래 가운데 화살표. */
+    private View homeEntry(View lead, String caption, String title, int bg, int fg, int subColor, View.OnClickListener click) {
         LinearLayout b = Ui.h(this);
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setBackground(Ui.round(this, bg, HOME_RADIUS));
@@ -824,14 +820,25 @@ public class MainActivity extends Activity {
         lp.rightMargin = Ui.dp(this, Ui.Space.ROW);
         b.addView(lead, lp);
         LinearLayout texts = Ui.v(this);
-        if (caption != null) texts.addView(Ui.text(this, caption, Ui.Font.CAPTION, subColor, Ui.MEDIUM));
-        TextView t = Ui.text(this, title, Ui.Font.BUTTON, Ui.WHITE, Ui.BOLD);
-        if (caption != null) Ui.stack(texts, t, Ui.Space.LINE);
+        android.graphics.Typeface cute = Ui.cuteFont(this);
+        if (caption != null) {
+            TextView cap = Ui.text(this, caption, Ui.Font.SMALL, subColor, Ui.REGULAR);
+            cap.setTypeface(cute);
+            texts.addView(cap);
+        }
+        TextView t = Ui.text(this, title, 17, fg, Ui.REGULAR);
+        t.setTypeface(cute);
+        // 금액이 길어져도 한 줄에 (Jua는 글자 폭이 넓다): 칸 폭에 맞춰 13~17sp로 줄인다
+        t.setMaxLines(1);
+        if (android.os.Build.VERSION.SDK_INT >= 26)
+            t.setAutoSizeTextTypeUniformWithConfiguration(13, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        if (caption != null) Ui.stack(texts, t, Ui.Space.TEXT);
         else texts.addView(t);
         b.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView arrow = Ui.text(this, "→", 24, Ui.WHITE, Ui.BOLD);
-        arrow.setIncludeFontPadding(false);
-        Ui.inline(b, arrow, Ui.Space.ITEM);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24));
+        al.leftMargin = Ui.dp(this, Ui.Space.ITEM);
+        al.gravity = Gravity.CENTER_VERTICAL;
+        b.addView(Ui.arrow(this, fg), al);
         b.setClickable(true);
         b.setOnClickListener(click);
         return b;
@@ -928,33 +935,41 @@ public class MainActivity extends Activity {
             hideReview();
         });
         box.addView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        box.addView(reviewSheetContent(r, total),
-                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        dl.leftMargin = dl.rightMargin = Ui.dp(this, 24);
+        box.addView(reviewSheetContent(r, total), dl);
         layer.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         reviewSheet = box;
     }
 
+    /** 다음 날 돌아보기: 가운데 흰 대화상자 — 오른쪽 위 ✕ · 숨숨이 · 질문 · 작은 설명 · 만족해요(진한) / 후회돼요(테두리). */
     private View reviewSheetContent(Record r, int total) {
-        // 강조: 쉼표 초록 시트 + 흰 글자, 버튼은 흰 바탕
-        LinearLayout sheet = Ui.bottomSheet(this, Ui.Pad.REVIEW_SHEET_TOP);
-        sheet.setBackground(Ui.corners(this, Ui.GREEN, Ui.Radius.SHEET, Ui.Radius.SHEET, 0, 0));
-        LinearLayout tags = Ui.h(this);
-        TextView tag = Ui.text(this, "어제 결제 돌아보기", Ui.Font.CAPTION, Ui.WHITE, Ui.MEDIUM);
-        tag.setBackground(Ui.round(this, Ui.ON_HERO_BOX, Ui.Radius.TAG));
-        Ui.pad(tag, this, Ui.Pad.TAG_H, Ui.Pad.TAG_V);
-        tags.addView(tag, Ui.wrap());
-        if (total > 1) Ui.inline(tags, Ui.text(this, total + "건 중 1번째", Ui.Font.CAPTION, Ui.ON_HERO_SUB, Ui.MEDIUM), Ui.Space.ITEM);
-        sheet.addView(tags, Ui.fillW());
-
-        TextView q = Ui.heading(this, "구매한 " + appShort(r.app) + " " + r.title + " " + Money.won(r.amount) + ",\n만족하시나요?");
-        q.setTextColor(Ui.WHITE);
-        Ui.stack(sheet, q, Ui.Space.BLOCK);
-        TextView ok = Ui.button(this, "만족해요", false, v -> answerReview(r, "만족해요"));
-        TextView bad = Ui.button(this, "후회돼요", false, v -> answerReview(r, "후회돼요"));
-        ok.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.BOX));
-        bad.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.BOX));
-        Ui.stack(sheet, Ui.buttonPair(this, ok, bad), Ui.Space.BLOCK);
-        return sheet;
+        FrameLayout card = new FrameLayout(this);
+        card.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.CARD));
+        card.setElevation(Ui.dp(this, 12));
+        card.setClickable(true);
+        LinearLayout col = Ui.v(this);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        Ui.pad(col, this, 22, 26, 22, 22);
+        col.addView(new Sumsumi(this, Sumsumi.Mood.CURIOUS, true), Ui.square(this, 52));
+        TextView q = Ui.text(this, "구매한 " + appShort(r.app) + " " + r.title + " " + Money.won(r.amount) + ",\n만족하시나요?",
+                Ui.Font.HEADING, Ui.TEXT, Ui.BOLD);
+        q.setGravity(Gravity.CENTER);
+        Ui.stack(col, q, Ui.Space.BLOCK);
+        TextView sub = Ui.text(this, "어제 결제 돌아보기" + (total > 1 ? " · " + total + "건 중 1번째" : ""), Ui.Font.CAPTION, Ui.SUBTLE, Ui.REGULAR);
+        sub.setGravity(Gravity.CENTER);
+        Ui.stack(col, sub, Ui.Space.TIGHT);
+        Ui.stack(col, Ui.button(this, "만족해요", true, v -> answerReview(r, "만족해요")), 20);
+        Ui.stack(col, Ui.button(this, "후회돼요", false, v -> answerReview(r, "후회돼요")), Ui.Space.ITEM);
+        card.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView x = Ui.closeButton(this, v -> {
+            reviewDismissed = true;
+            hideReview();
+        });
+        FrameLayout.LayoutParams xl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        xl.topMargin = xl.rightMargin = Ui.dp(this, 6);
+        card.addView(x, xl);
+        return card;
     }
 
     private void answerReview(Record r, String a) {

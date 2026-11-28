@@ -1240,4 +1240,45 @@ final class Ui {
             return def;
         }
     }
+
+    // ================================================================== 귀여운 글꼴 · 화살표
+
+    private static android.graphics.Typeface cute;
+
+    /** 귀여운 글꼴 (Jua, SIL OFL · assets/fonts). 홈 입구 칸 글자에 쓴다. 못 읽으면 기본 굵은 글꼴. */
+    static android.graphics.Typeface cuteFont(Context c) {
+        if (cute == null) {
+            try {
+                cute = android.graphics.Typeface.createFromAsset(c.getAssets(), "fonts/jua.ttf");
+            } catch (RuntimeException e) {
+                cute = android.graphics.Typeface.DEFAULT_BOLD;
+            }
+        }
+        return cute;
+    }
+
+    /** 오른쪽 화살표 (선으로 그려 칸 위아래 가운데에 정확히 놓인다). */
+    static View arrow(Context c, int color) {
+        return new View(c) {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            {
+                p.setColor(color);
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                setContentDescription("이동");
+            }
+
+            @Override
+            protected void onDraw(android.graphics.Canvas cv) {
+                float w = getWidth(), h = getHeight(), cy = h / 2f;
+                float sw = Math.max(2f, w * 0.11f);
+                p.setStrokeWidth(sw);
+                float l = w * 0.14f, r = w * 0.86f, head = w * 0.30f;
+                cv.drawLine(l, cy, r, cy, p);
+                cv.drawLine(r - head, cy - head, r, cy, p);
+                cv.drawLine(r - head, cy + head, r, cy, p);
+            }
+        };
+    }
 }
