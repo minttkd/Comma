@@ -339,7 +339,8 @@ public class MainActivity extends Activity {
         LinearLayout box = Ui.v(this);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.addView(new Sumsumi(this, Sumsumi.Mood.NORMAL, false), Ui.square(this, 132));
-        TextView name = Ui.text(this, "쉼표", 40, Ui.TEXT, Ui.BOLD);
+        TextView name = Ui.text(this, "쉼표", 44, Ui.TEXT, Ui.REGULAR);
+        name.setTypeface(Ui.cuteFont(this)); // 서비스 글꼴 (주아체)
         name.setGravity(Gravity.CENTER);
         Ui.stack(box, name, Ui.Space.LARGE);
         TextView line = Ui.text(this, "결제 버튼 앞에서,\n한 번 더 생각하게", Ui.Font.HEADING, Ui.TEXT, Ui.MEDIUM);
@@ -740,13 +741,21 @@ public class MainActivity extends Activity {
         BudgetEngine.State b = BudgetEngine.compute(s, recs, now, zone);
         Stats st = Stats.of(s, recs, now, zone);
 
-        add(homeHeader(s.lastSyncTs, now), 0);
+        // 맨 위부터 "오늘 쓸 수 있는 돈" (서비스명 · 동기화 줄 없이, 설정 톱니는 카드 오른쪽 위에 작게)
+        FrameLayout today = new FrameLayout(this);
+        today.addView(todayBudgetCard(b), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.widget.ImageView gear = Ui.settingsButton(this, v -> open(PAGE_SETTINGS));
+        gear.setImageDrawable(new Ui.GearDrawable(Ui.TODAY_SUB));
+        Ui.pad(gear, this, 6);
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30), Gravity.TOP | Gravity.END);
+        gl.topMargin = gl.rightMargin = Ui.dp(this, 8);
+        today.addView(gear, gl);
+        add(today, 0);
         if (!serviceEnabled()) {
             add(Ui.alertBox(this, "결제 감지가 꺼져 있어요",
                     "설정 › 접근성 › 설치된 앱에서 결제 감지를 켜야 배민·쿠팡·무신사 결제 화면에서 질문이 떠요.",
                     "접근성 설정 열기 ›", v -> openA11ySettings()), Ui.Space.BLOCK);
         }
-        add(todayBudgetCard(b), Ui.Space.BLOCK);
         View tileL = Ui.statTile(this, "남은 여윳돈", Money.won(b.remainingNow), "급여일까지 " + b.daysLeft + "일", true,
                 tileBar(b.remainingNow, b.monthly), remainColor(b.remainingNow), remainTrack(b.remainingNow));
         View tileR = Ui.statTile(this, "식비 예산", Money.won(b.foodRemaining), man(b.foodBudget) + " 원 중 남음", true,
@@ -766,18 +775,6 @@ public class MainActivity extends Activity {
         add(recentRecordsCard(recs), Ui.Space.BLOCK);
 
         maybeShowReview(recs, now);
-    }
-
-    /** 홈 윗줄: 왼쪽 서비스명 "쉼표" · 오른쪽 마지막 동기화 시각 + 톱니바퀴(설정). */
-    private View homeHeader(long lastSyncTs, long now) {
-        LinearLayout top = Ui.h(this);
-        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        top.addView(Ui.title(this, "쉼표"), Ui.weight1());
-        long mins = lastSyncTs == 0 ? -1 : (now - lastSyncTs) / 60_000;
-        String sync = mins < 0 ? "동기화 전" : mins < 1 ? "마지막 동기화 방금 전" : "마지막 동기화 " + (mins < 60 ? mins + "분 전" : (mins / 60) + "시간 전");
-        top.addView(Ui.meta(this, sync));
-        Ui.inline(top, Ui.settingsButton(this, v -> open(PAGE_SETTINGS)), Ui.Space.LINE, Ui.Size.ICON_BUTTON + 2 * Ui.Pad.ICON);
-        return top;
     }
 
     /**
@@ -835,10 +832,19 @@ public class MainActivity extends Activity {
         if (caption != null) Ui.stack(texts, t, Ui.Space.TEXT);
         else texts.addView(t);
         b.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24));
+        // 화살표 글자: 글꼴 위아래 여백을 빼고 칸 위아래 가운데에
+        TextView arrow = Ui.text(this, "→", 26, fg, Ui.BOLD);
+        arrow.setIncludeFontPadding(false);
+        arrow.setGravity(Gravity.CENTER);
+        // 글자 상자가 아니라 화살표 잉크가 가운데 오도록: 글꼴에서 잰 만큼 위아래로 옮긴다
+        android.graphics.Paint.FontMetrics fm = arrow.getPaint().getFontMetrics();
+        android.graphics.Rect ink = new android.graphics.Rect();
+        arrow.getPaint().getTextBounds("→", 0, 1, ink);
+        arrow.setTranslationY((fm.descent - fm.ascent) / 2f - (-fm.ascent + (ink.top + ink.bottom) / 2f));
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         al.leftMargin = Ui.dp(this, Ui.Space.ITEM);
         al.gravity = Gravity.CENTER_VERTICAL;
-        b.addView(Ui.arrow(this, fg), al);
+        b.addView(arrow, al);
         b.setClickable(true);
         b.setOnClickListener(click);
         return b;
@@ -1178,10 +1184,10 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         Object[][] samples = {
                 // 앱, 제목, 금액, 결과, 강도, 고른 이유, 식비
-                {TargetApp.MUSINSA, "울 코트 (Mock)", 129_000L, Outcome.PREVENTED, Intensity.STRONG, null, false},
-                {TargetApp.BAEMIN, "치킨 세트 (Mock)", 23_000L, Outcome.REASON_PAY, Intensity.MEDIUM, "배고파서", false},
-                {TargetApp.MUSINSA, "셔츠 (Mock)", 39_000L, Outcome.DELIBERATE_PAY, Intensity.MEDIUM, null, false},
-                {TargetApp.COUPANG, "식료품 (Mock)", 18_000L, Outcome.PASS, null, null, true},
+                {TargetApp.MUSINSA, "울 코트", 129_000L, Outcome.PREVENTED, Intensity.STRONG, null, false},
+                {TargetApp.BAEMIN, "치킨 세트", 23_000L, Outcome.REASON_PAY, Intensity.MEDIUM, "배고파서", false},
+                {TargetApp.MUSINSA, "셔츠", 39_000L, Outcome.DELIBERATE_PAY, Intensity.MEDIUM, null, false},
+                {TargetApp.COUPANG, "식료품", 18_000L, Outcome.PASS, null, null, true},
         };
         for (int i = 0; i < samples.length; i++) {
             Object[] s = samples[i];

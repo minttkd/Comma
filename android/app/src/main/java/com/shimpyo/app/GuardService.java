@@ -297,7 +297,7 @@ public class GuardService extends AccessibilityService implements OverlayControl
         if (now - s.lastSyncTs > SYNC_CACHE_MS) {
             s.lastSyncTs = now;
             store.saveSettings(s);
-            store.log(app.label + " 실행 → 계좌 동기화(Mock), 캐시 1시간");
+            store.log(app.label + " 실행 → 계좌 동기화, 캐시 1시간");
         }
     }
 
