@@ -298,7 +298,7 @@ final class OverlayController {
     }
 
     /**
-     * 머리줄: 숨숨이 · 이 결제로 오늘 돈이 어떻게 되는지 두 줄 / 진행 점 · X.
+     * 머리줄: 숨숨이 · 이 결제로 오늘 돈이 어떻게 되는지 두 줄 / X (진행 점은 없다).
      * 숫자는 계산값만 쓴다 (AI 아님). 트리거·강도 같은 시스템 용어는 보이지 않는다.
      */
     private View headerRow(Session s) {
@@ -314,11 +314,6 @@ final class OverlayController {
             Ui.stack(texts, sub, Ui.Space.TEXT);
         }
         Ui.inlineFill(row, texts, Ui.Space.ITEM);
-        if (s.eval.intensity != Intensity.LIGHT) {
-            int total = s.total();
-            int current = s.inDecisionStep() ? total : Math.min(s.index + 1, total);
-            Ui.inline(row, Ui.steps(ctx, current, total, true), Ui.Space.TIGHT);
-        }
         Ui.inline(row, Ui.closeButton(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
         return row;
     }
