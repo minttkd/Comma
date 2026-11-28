@@ -242,10 +242,9 @@ public class MainActivity extends Activity {
         return app == TargetApp.BAEMIN ? "배민" : app.label;
     }
 
-    /** 기록 한 줄 아래 설명: 시각 · 강도 · 야식 · 고른 이유. */
+    /** 기록 한 줄 아래 설명: 시각 · 야식 · 고른 이유 (강도 "보통" 같은 글자는 뺀다). */
     private String recordSub(Record r) {
         String sub = time(r.ts);
-        if (r.intensity != null) sub += " · " + r.intensity.label;
         if (r.lateNight) sub += " · 야식";
         if (r.chip != null) sub += " · \"" + r.chip + "\"";
         return sub;
@@ -741,16 +740,9 @@ public class MainActivity extends Activity {
         BudgetEngine.State b = BudgetEngine.compute(s, recs, now, zone);
         Stats st = Stats.of(s, recs, now, zone);
 
-        // 맨 위부터 "오늘 쓸 수 있는 돈" (서비스명 · 동기화 줄 없이, 설정 톱니는 카드 오른쪽 위에 작게)
-        FrameLayout today = new FrameLayout(this);
-        today.addView(todayBudgetCard(b), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        android.widget.ImageView gear = Ui.settingsButton(this, v -> open(PAGE_SETTINGS));
-        gear.setImageDrawable(new Ui.GearDrawable(Ui.TODAY_SUB));
-        Ui.pad(gear, this, 6);
-        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30), Gravity.TOP | Gravity.END);
-        gl.topMargin = gl.rightMargin = Ui.dp(this, 8);
-        today.addView(gear, gl);
-        add(today, HOME_TOP_GAP);   // 화면 위에서 한 칸 띄워 시작
+        // 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). 그 아래 "오늘 쓸 수 있는 돈"
+        add(homeHeader(s.lastSyncTs, now), HOME_TOP_GAP);
+        add(todayBudgetCard(b), 4);
         if (!serviceEnabled()) {
             add(Ui.alertBox(this, "결제 감지가 꺼져 있어요",
                     "설정 › 접근성 › 설치된 앱에서 결제 감지를 켜야 배민·쿠팡·무신사 결제 화면에서 질문이 떠요.",
@@ -779,10 +771,27 @@ public class MainActivity extends Activity {
         maybeShowReview(recs, now);
     }
 
+    /** 홈 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). (서비스명 글자는 없다) */
+    private View homeHeader(long lastSyncTs, long now) {
+        LinearLayout top = Ui.h(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(new View(this), Ui.weight1());
+        long mins = lastSyncTs == 0 ? -1 : (now - lastSyncTs) / 60_000;
+        String sync = mins < 0 ? "동기화 전" : mins < 1 ? "마지막 동기화 방금 전" : "마지막 동기화 " + (mins < 60 ? mins + "분 전" : (mins / 60) + "시간 전");
+        top.addView(Ui.meta(this, sync));
+        android.widget.ImageView gear = Ui.settingsButton(this, v -> open(PAGE_SETTINGS));
+        gear.setImageDrawable(new Ui.GearDrawable(Ui.MUTED));
+        Ui.pad(gear, this, 6);
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30));
+        gl.leftMargin = Ui.dp(this, Ui.Space.LINE);
+        top.addView(gear, gl);
+        return top;
+    }
+
     /** 홈 맨 위 여백(dp): 기본 화면 여백 위에 더한다. */
-    private static final int HOME_TOP_GAP = 24;
+    private static final int HOME_TOP_GAP = 10;
     /** 한 화면에 맞추려고 홈 카드 위아래 안쪽 여백을 조금 줄인다(dp). */
-    private static final int HOME_TODAY_PAD_V = 14, HOME_ENTRY_PAD_V = 11, HOME_LIST_PAD_V = 12;
+    private static final int HOME_TODAY_PAD_V = 12, HOME_ENTRY_PAD_V = 9, HOME_LIST_PAD_V = 12;
     /** 홈이 스크롤 없이 한 화면에 들어가야 하는 최소 결제 내역 줄 수. */
     private static final int HOME_RECENT_MIN = 2;
 
