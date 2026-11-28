@@ -750,7 +750,7 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30), Gravity.TOP | Gravity.END);
         gl.topMargin = gl.rightMargin = Ui.dp(this, 8);
         today.addView(gear, gl);
-        add(today, 0);
+        add(today, HOME_TOP_GAP);   // 화면 위에서 한 칸 띄워 시작
         if (!serviceEnabled()) {
             add(Ui.alertBox(this, "결제 감지가 꺼져 있어요",
                     "설정 › 접근성 › 설치된 앱에서 결제 감지를 켜야 배민·쿠팡·무신사 결제 화면에서 질문이 떠요.",
@@ -772,9 +772,34 @@ public class MainActivity extends Activity {
                 st.prevented == 0 ? "멈춘 결제가 여기 쌓여요" : st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요",
                 Ui.BRAND_LIGHT, Ui.GREEN, Ui.GREEN, v -> open(PAGE_STOPPED)), Ui.Space.BLOCK);
         add(Ui.sectionHeader(this, "결제 내역", "더보기 ›", v -> open(PAGE_RECORDS)), Ui.Space.BLOCK);
-        add(recentRecordsCard(recs), Ui.Space.BLOCK);
+        LinearLayout recent = recentRecordsCard(recs);
+        add(recent, Ui.Space.BLOCK);
+        fitHomeToScreen(recent);
 
         maybeShowReview(recs, now);
+    }
+
+    /** 홈 맨 위 여백(dp): 기본 화면 여백 위에 더한다. */
+    private static final int HOME_TOP_GAP = 24;
+    /** 한 화면에 맞추려고 홈 카드 위아래 안쪽 여백을 조금 줄인다(dp). */
+    private static final int HOME_TODAY_PAD_V = 14, HOME_ENTRY_PAD_V = 11, HOME_LIST_PAD_V = 12;
+    /** 홈이 스크롤 없이 한 화면에 들어가야 하는 최소 결제 내역 줄 수. */
+    private static final int HOME_RECENT_MIN = 2;
+
+    /**
+     * 홈은 스크롤 없이 한 화면에: 화면 높이에 맞춰 "결제 내역" 줄 수를 줄인다.
+     * (상태바·내비게이션 바 몫을 빼고, 내용 높이를 재 가며 맨 아래 줄부터 뺀다. 최소 HOME_RECENT_MIN줄.)
+     */
+    private void fitHomeToScreen(LinearLayout recent) {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int viewport = dm.heightPixels - Ui.dp(this, 72);
+        int w = dm.widthPixels;
+        while (recent.getChildCount() > HOME_RECENT_MIN) {
+            content.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            if (content.getMeasuredHeight() <= viewport) break;
+            recent.removeViewAt(recent.getChildCount() - 1);
+        }
     }
 
     /**
@@ -784,7 +809,7 @@ public class MainActivity extends Activity {
     private View todayBudgetCard(BudgetEngine.State b) {
         boolean over = b.todaySpent > b.limit;
 
-        LinearLayout c = Ui.tintBox(this, todayBg(b.signal()), Ui.Pad.TODAY_CARD, Ui.Pad.TODAY_CARD);
+        LinearLayout c = Ui.tintBox(this, todayBg(b.signal()), Ui.Pad.TODAY_CARD, HOME_TODAY_PAD_V);
         c.setBackground(Ui.round(this, todayBg(b.signal()), HOME_RADIUS));
         // 왼쪽 위 숨숨이: 여유 → 웃음, 주의 → 갸웃, 초과 → 걱정
         LinearLayout head = Ui.h(this);
@@ -812,7 +837,7 @@ public class MainActivity extends Activity {
         LinearLayout b = Ui.h(this);
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setBackground(Ui.round(this, bg, HOME_RADIUS));
-        Ui.pad(b, this, Ui.Pad.BOX_H, Ui.Pad.BOX_V);
+        Ui.pad(b, this, Ui.Pad.BOX_H, HOME_ENTRY_PAD_V);
         LinearLayout.LayoutParams lp = Ui.square(this, Ui.Size.CARD_FACE);
         lp.rightMargin = Ui.dp(this, Ui.Space.ROW);
         b.addView(lead, lp);
@@ -901,8 +926,8 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    private View recentRecordsCard(List<Record> recs) {
-        LinearLayout list = Ui.outlineCard(this, Ui.Pad.CARD, Ui.Pad.CARD);
+    private LinearLayout recentRecordsCard(List<Record> recs) {
+        LinearLayout list = Ui.outlineCard(this, Ui.Pad.CARD, HOME_LIST_PAD_V);
         list.setBackground(Ui.round(this, Ui.WHITE, HOME_RADIUS));
         List<Record> sorted = paidOnly(recs);
         Collections.sort(sorted, (x, y) -> Long.compare(y.ts, x.ts));
