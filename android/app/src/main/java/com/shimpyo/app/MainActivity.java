@@ -798,7 +798,7 @@ public class MainActivity extends Activity {
         t.setTypeface(Ui.cuteFont(this));
         Ui.inlineFill(bubble, t, 0);
         Ui.inline(bubble, Ui.text(this, "›", Ui.Font.HEADING, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
-        row.addView(bubble, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(bubble, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)); // 한 줄이어도 숨숨이 높이만큼 채워 위아래 빈 칸이 없다
         row.setOnClickListener(v -> open(PAGE_STOPPED));
         return row;
     }
@@ -824,7 +824,7 @@ public class MainActivity extends Activity {
     /** 홈 카드와 카드 사이 위아래 간격(dp). 다른 화면의 카드 간격(Ui.Space.BLOCK=12)보다 넓다. */
     private static final int HOME_GAP = 16;
     /** 홈 맨 위 말풍선 속 숨숨이 크기(dp). */
-    private static final int HOME_SPEECH_FACE = 60;
+    private static final int HOME_SPEECH_FACE = 74;
     /** 한 화면에 맞추려고 홈 카드 위아래 안쪽 여백을 조금 줄인다(dp). */
     private static final int HOME_TODAY_PAD_V = 12, HOME_ENTRY_PAD_V = 9, HOME_LIST_PAD_V = 12;
 
@@ -956,7 +956,14 @@ public class MainActivity extends Activity {
         List<Record> sorted = paidOnly(recs);
         Collections.sort(sorted, (x, y) -> Long.compare(y.ts, x.ts));
         for (int i = 0; i < sorted.size() && i < HOME_RECENT_COUNT; i++) {
-            Ui.stack(list, recordRow(sorted.get(i), false), i == 0 ? 0 : Ui.Space.BLOCK);
+            View rv = recordRow(sorted.get(i), false);
+            // 홈은 스크롤이 없으니 제목은 한 줄로 두고, 길면 …로 줄인다 (기록 탭에서는 전체가 보인다)
+            View title = ((ViewGroup) ((ViewGroup) rv).getChildAt(1)).getChildAt(0);
+            if (title instanceof TextView) {
+                ((TextView) title).setMaxLines(1);
+                ((TextView) title).setEllipsize(android.text.TextUtils.TruncateAt.END);
+            }
+            Ui.stack(list, rv, i == 0 ? 0 : Ui.Space.BLOCK);
         }
         if (sorted.isEmpty()) list.addView(Ui.emptyState(this, "아직 기록이 없어요. 배민·쿠팡·무신사에서 결제하면 여기 쌓여요."));
         return list;
