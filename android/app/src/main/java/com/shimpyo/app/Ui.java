@@ -72,6 +72,8 @@ final class Ui {
     static final int TODAY_SUB = Color.parseColor("#4F5651");     // 그 위 작은 글자 (세 바탕 모두 대비 5:1 이상)
     static final int REPORT_BG = Color.parseColor("#E9F1FA");  // 홈 "소비 돌아보기" 입구 · 연하늘 (멈춘 결제 연초록과 구분)
     static final int REPORT_FG = Color.parseColor("#2D5E91");  // 그 위 글자 (바탕 대비 6:1)
+    static final int STOP_BG = Color.parseColor("#ECE8F6");    // 홈 "이번 달 멈춘 결제" 입구 · 연보라 (초록·하늘·주황·빨강 어디에도 없는 색)
+    static final int STOP_FG = Color.parseColor("#5A4690");    // 그 위 글자 (바탕 대비 6:1 이상)
     static final int DIM = Color.argb(140, 0x17, 0x20, 0x1A);  // dim #17201A · 55%
 
     static final int ON_BRAND = WHITE;                         // 먹색(BRAND) 바탕 위 글자

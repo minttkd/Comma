@@ -381,7 +381,13 @@ public class GuardService extends AccessibilityService implements OverlayControl
         }
         store.log("개입 · " + judged + " · " + e.triggers + " → " + e.intensity.label
                 + (e.notes.isEmpty() ? "" : " (" + String.join(", ", e.notes) + ")"));
-        if (e.intensity.questions > 1) s.questions.add(buildQuestion(st, s, 0));
+        if (e.intensity.questions > 1) {
+            s.questions.add(buildQuestion(st, s, 0));
+        } else if (ai || a.app == TargetApp.BAEMIN) {
+            // 가벼움: 이유 칩도 AI가 상황에 맞게 (판정이 실패했으면 망이 안 되는 것이니 기다리지 않고 기본 칩)
+            s.lightChips = ClaudeClient.lightChips(st, s, history(s));
+            if (s.lightChips == null && st.hasApiKey()) store.log("AI 칩 실패/지연 → 기본 칩 (" + ClaudeClient.lastError + ")");
+        }
         main.post(() -> {
             if (session != s) return;
             s.state = Session.State.ACTIVE;
@@ -595,6 +601,23 @@ public class GuardService extends AccessibilityService implements OverlayControl
     @Override
     public void requestNext(Session s) {
         Settings st = store.settings();
+        if (s.inDecisionStep()) { // 결정 단계: 답을 정리하고 추천 방향을 붙인다
+            worker.execute(() -> {
+                String[] r = ClaudeClient.summarize(st, s, history(s));
+                if (r == null) {
+                    if (st.hasApiKey()) store.log("AI 정리 실패/지연 → 기본 문장 (" + ClaudeClient.lastError + ")");
+                    r = QuestionTemplates.fallbackSummary(s.eval, s.attempt, s.answers);
+                }
+                String[] fin = r;
+                main.post(() -> {
+                    s.summaryText = fin[0];
+                    s.adviceText = fin[1];
+                    s.summaryLoading = false;
+                    if (overlay.current() == s && overlay.isShowing()) overlay.render();
+                });
+            });
+            return;
+        }
         int index = s.index;
         worker.execute(() -> {
             Question q = buildQuestion(st, s, index);

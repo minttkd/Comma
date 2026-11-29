@@ -203,6 +203,28 @@ public final class QuestionTemplates {
         if (!hasBuy) q.chips.add(new Chip(baemin ? "그래도 시킬래요" : "그래도 살래요", Decision.BUY));
     }
 
+    /**
+     * 결정 단계의 "내 답 정리 + 추천 방향" 기본 문장 (AI가 없거나 늦을 때). [0]=정리, [1]=추천.
+     * 추천은 오늘 한도·여윳돈 같은 계산값만 근거로 삼고, 결정은 사용자에게 남긴다.
+     */
+    public static String[] fallbackSummary(Evaluation e, PaymentAttempt a, List<String> answers) {
+        StringBuilder sum = new StringBuilder();
+        for (int i = 0; i < answers.size(); i++) {
+            if (i > 0) sum.append(", ");
+            sum.append('\'').append(answers.get(i)).append('\'');
+        }
+        String summary = answers.isEmpty() ? "아직 답이 없어요." : sum + "라고 답해 주셨어요.";
+        String advice;
+        if (e.has(Trigger.FIN_RISK) && e.overLimit > 0) {
+            advice = "오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. 오늘은 미루고 내일 다시 생각해 보는 쪽을 추천해요.";
+        } else if (e.zeroOrBelow || e.remainingAfter <= 0) {
+            advice = "이번 달 여윳돈이 빠듯해요. 꼭 필요한 게 아니라면 미루는 쪽을 추천해요.";
+        } else {
+            advice = "오늘 한도 안이에요. 필요한 거라면 괜찮고, 확신이 없다면 하루만 미뤄 봐도 좋아요.";
+        }
+        return new String[]{summary, advice};
+    }
+
     /** 직접 입력한 답에서 결정을 추정한다 (마지막 질문용). */
     public static Decision decisionFromText(String text) {
         if (text == null) return Decision.NONE;

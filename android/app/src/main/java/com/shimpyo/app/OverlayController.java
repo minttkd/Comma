@@ -363,7 +363,8 @@ final class OverlayController {
         add(Ui.heading(ctx, head), Ui.Space.STACK);
         add(Ui.body(ctx, baemin ? "지금 시키려는 이유가 뭐예요?" : "지금 사려는 이유가 뭐예요?"), Ui.Space.STACK);
         List<TextView> chips = new ArrayList<>();
-        for (String c : QuestionTemplates.lightChips(s.eval, s.attempt)) {
+        List<String> reasons = s.lightChips != null ? s.lightChips : QuestionTemplates.lightChips(s.eval, s.attempt);
+        for (String c : reasons) {
             chips.add(Ui.chip(ctx, c, false, v -> cb.onReason(s, c)));
         }
         add(Ui.chipFlow(ctx, chips), Ui.Space.STACK);
@@ -507,6 +508,10 @@ final class OverlayController {
 
     /** A4·C3 결정 화면: 마지막 답에 결정이 없을 때만. */
     private void renderDecision(Session s) {
+        if (s.summaryText == null && !s.summaryLoading) { // 답 정리 문장을 아직 안 만들었다 → 준비 요청
+            s.summaryLoading = true;
+            cb.requestNext(s);
+        }
         add(Ui.title(ctx, "어떻게 할까요?"), Ui.Space.STACK);
         LinearLayout mine = Ui.tintBox(ctx, fieldBg(), Ui.Pad.ANSWER_BOX, Ui.Pad.ANSWER_BOX);
         mine.addView(Ui.caption(ctx, "내 답"));
@@ -515,6 +520,16 @@ final class OverlayController {
             Ui.stack(mine, Ui.text(ctx, shortName(s.questions.get(i), i) + " → " + s.answers.get(i), Ui.Font.BODY, Ui.TEXT, Ui.REGULAR), Ui.Space.TIGHT);
         }
         add(mine, Ui.Space.STACK);
+        // 숨숨이 정리: 내 답을 한 줄로 묶고 추천 방향을 말한다 (결정은 아래 버튼으로 사용자가).
+        if (s.summaryLoading || s.summaryText == null) {
+            add(Ui.text(ctx, "숨숨이가 지금까지의 답을 정리하는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.STACK);
+        } else {
+            LinearLayout sum = Ui.tintBox(ctx, fieldBg(), Ui.Pad.ANSWER_BOX, Ui.Pad.ANSWER_BOX);
+            sum.addView(Ui.caption(ctx, "숨숨이 정리"));
+            Ui.stack(sum, Ui.text(ctx, s.summaryText, Ui.Font.BODY, Ui.TEXT, Ui.REGULAR), Ui.Space.TIGHT);
+            Ui.stack(sum, Ui.text(ctx, s.adviceText, Ui.Font.BODY, Ui.GREEN, Ui.BOLD), Ui.Space.TIGHT);
+            add(sum, Ui.Space.STACK);
+        }
         add(stopButton(s), Ui.Space.STACK);
         // [그만둘게요]보다 작게 둔다 (CLAUDE.md UI 규칙: 결제로 바로 넘어가는 큰 버튼은 만들지 않는다).
         TextView buy = Ui.linkButton(ctx, s.attempt.app == TargetApp.BAEMIN ? "그래도 시킬게요" : "그래도 살게요", v -> cb.onBuy(s));
@@ -531,6 +546,6 @@ final class OverlayController {
         }
         if (d == Decision.STOP) cb.onStop(s);
         else if (d == Decision.BUY) cb.onBuy(s);
-        else render();
+        else render(); // 결정이 없는 마지막 답 → 결정 화면 (정리 문장은 renderDecision이 준비를 요청)
     }
 }

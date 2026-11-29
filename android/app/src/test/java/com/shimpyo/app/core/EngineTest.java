@@ -451,4 +451,28 @@ public class EngineTest {
         assertTrue(c.startsWith("아까는 멈추셨어요") && c.contains("결제"));
         assertFalse(b.contains("안 돼") || c.contains("안 돼"));
     }
+
+    @Test
+    public void fallbackSummaryOverLimitRecommendsWaitingWithGivenNumbers() {
+        // 오늘 한도 14,000원인데 23,000원 치킨 → 한도 9,000원 초과 (기본 시나리오)
+        List<Record> recs = base(false);
+        PaymentAttempt a = attempt(TargetApp.BAEMIN, 23_000, "교촌 허니콤보", null, false);
+        Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(19, 0), Z, 0);
+        assertTrue(e.overLimit > 0);
+        String[] r = QuestionTemplates.fallbackSummary(e, a, java.util.Arrays.asList("그냥 당겨요", "잘 모르겠어요"));
+        assertEquals("'그냥 당겨요', '잘 모르겠어요'라고 답해 주셨어요.", r[0]);
+        assertTrue(r[1].contains(Money.won(e.overLimit)));
+        assertTrue(r[1].contains("미루"));
+        assertFalse(r[1].contains("충동"));
+    }
+
+    @Test
+    public void fallbackSummaryWithinLimitLeavesDecisionToUser() {
+        List<Record> recs = base(false);
+        PaymentAttempt a = attempt(TargetApp.COUPANG, 5_000, "물티슈", null, false);
+        Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(14, 0), Z, 0);
+        String[] r = QuestionTemplates.fallbackSummary(e, a, java.util.Arrays.asList("다 떨어졌어요"));
+        assertTrue(r[1].contains("한도 안"));
+        assertFalse(r[1].contains("넘어요"));
+    }
 }

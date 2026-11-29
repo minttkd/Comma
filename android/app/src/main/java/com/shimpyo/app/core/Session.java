@@ -46,6 +46,12 @@ public class Session {
     /** [그만둘게요]·'다음에 살게요' 같은 중단 결정으로 끝난 세션인지. */
     public boolean stopped;
     public long stoppedAt;
+    /** 가벼움 이유 칩. AI가 상황에 맞춰 만든 것이며, null이면 기본 칩을 쓴다. */
+    public List<String> lightChips;
+    /** 결정 단계: 사용자 답을 정리한 한 줄 · 추천 방향 한 줄 (AI 또는 기본 문장). null이면 아직 없음. */
+    public String summaryText, adviceText;
+    /** 정리 문장을 만드는 중. */
+    public boolean summaryLoading;
     /** 같은 앱에서 방금 멈춘 뒤 다시 결제를 시도한 세션인지. true면 첫 화면에 맥락 문구를 붙인다. */
     public boolean retryAfterStop;
 

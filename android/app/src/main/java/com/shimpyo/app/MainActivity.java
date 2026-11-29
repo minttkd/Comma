@@ -742,11 +742,11 @@ public class MainActivity extends Activity {
 
         // 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). 그 아래 "오늘 쓸 수 있는 돈"
         add(homeHeader(s.lastSyncTs, now), HOME_TOP_GAP);
-        add(todayBudgetCard(b), 4);
+        add(todayBudgetCard(b), 4);   // 윗줄 바로 아래
         if (!serviceEnabled()) {
             add(Ui.alertBox(this, "결제 감지가 꺼져 있어요",
                     "설정 › 접근성 › 설치된 앱에서 결제 감지를 켜야 배민·쿠팡·무신사 결제 화면에서 질문이 떠요.",
-                    "접근성 설정 열기 ›", v -> openA11ySettings()), Ui.Space.BLOCK);
+                    "접근성 설정 열기 ›", v -> openA11ySettings()), HOME_GAP);
         }
         View tileL = Ui.statTile(this, "남은 여윳돈", Money.won(b.remainingNow), "급여일까지 " + b.daysLeft + "일", true,
                 tileBar(b.remainingNow, b.monthly), remainColor(b.remainingNow), remainTrack(b.remainingNow));
@@ -755,17 +755,17 @@ public class MainActivity extends Activity {
         // 홈 카드 모양: 숨숨이처럼 둥글게, 흰 카드는 테두리 없이
         tileL.setBackground(Ui.round(this, Ui.WHITE, HOME_RADIUS));
         tileR.setBackground(Ui.round(this, Ui.WHITE, HOME_RADIUS));
-        add(Ui.tilePair(this, tileL, tileR, Ui.Space.BLOCK), Ui.Space.BLOCK);
+        add(Ui.tilePair(this, tileL, tileR, Ui.Space.BLOCK), HOME_GAP);
         int reportDefault = ReportViews.defaultOffset(s, recs, LocalDate.now(zone), zone);
         add(homeEntry(new Sumsumi(this, Sumsumi.Mood.OKAY, true).prop(topCategoryProp(s, recs, reportDefault)), null,
                 reportDefault < 0 ? "지난달 소비 돌아보기" : "이번 달 소비 돌아보기", Ui.REPORT_BG, Ui.REPORT_FG, Ui.REPORT_FG,
-                v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), Ui.Space.BLOCK);
+                v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), HOME_GAP);
         add(homeEntry(new Sumsumi(this, st.prevented == 0 ? Sumsumi.Mood.NORMAL : Sumsumi.Mood.PROUD, true), "이번 달 멈춘 결제",
                 st.prevented == 0 ? "멈춘 결제가 여기 쌓여요" : st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요",
-                Ui.BRAND_LIGHT, Ui.GREEN, Ui.GREEN, v -> open(PAGE_STOPPED)), Ui.Space.BLOCK);
-        add(Ui.sectionHeader(this, "결제 내역", "더보기 ›", v -> open(PAGE_RECORDS)), Ui.Space.BLOCK);
+                Ui.STOP_BG, Ui.STOP_FG, Ui.STOP_FG, v -> open(PAGE_STOPPED)), HOME_GAP);
+        add(Ui.sectionHeader(this, "결제 내역", "더보기 ›", v -> open(PAGE_RECORDS)), HOME_GAP);
         LinearLayout recent = recentRecordsCard(recs);
-        add(recent, Ui.Space.BLOCK);
+        add(recent, Ui.Space.ROW);
         fitHomeToScreen(recent);
 
         maybeShowReview(recs, now);
@@ -790,6 +790,8 @@ public class MainActivity extends Activity {
 
     /** 홈 맨 위 여백(dp): 기본 화면 여백 위에 더한다. */
     private static final int HOME_TOP_GAP = 10;
+    /** 홈 카드와 카드 사이 위아래 간격(dp). 다른 화면의 카드 간격(Ui.Space.BLOCK=12)보다 넓다. */
+    private static final int HOME_GAP = 16;
     /** 한 화면에 맞추려고 홈 카드 위아래 안쪽 여백을 조금 줄인다(dp). */
     private static final int HOME_TODAY_PAD_V = 12, HOME_ENTRY_PAD_V = 9, HOME_LIST_PAD_V = 12;
     /** 홈이 스크롤 없이 한 화면에 들어가야 하는 최소 결제 내역 줄 수. */
@@ -797,11 +799,11 @@ public class MainActivity extends Activity {
 
     /**
      * 홈은 스크롤 없이 한 화면에: 화면 높이에 맞춰 "결제 내역" 줄 수를 줄인다.
-     * (상태바·내비게이션 바 몫을 빼고, 내용 높이를 재 가며 맨 아래 줄부터 뺀다. 최소 HOME_RECENT_MIN줄.)
+     * (상태바 몫 24dp와 여유 36dp를 빼고, 내용 높이를 재 가며 맨 아래 줄부터 뺀다. 최소 HOME_RECENT_MIN줄.)
      */
     private void fitHomeToScreen(LinearLayout recent) {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        int viewport = dm.heightPixels - Ui.dp(this, 72);
+        int viewport = dm.heightPixels - Ui.dp(this, 60);
         int w = dm.widthPixels;
         while (recent.getChildCount() > HOME_RECENT_MIN) {
             content.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
