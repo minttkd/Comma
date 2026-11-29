@@ -301,12 +301,12 @@ final class OverlayController {
         boolean baemin = s.attempt.app == TargetApp.BAEMIN;
         String head = QuestionTemplates.lightHeadline(s.eval, s.attempt).replace("결제하면 ", "").trim();
         if (head.endsWith(".")) head = head.substring(0, head.length() - 1);
-        addTopRow(Ui.heading(ctx, head), s);
+        addTopRow(Ui.heading(ctx, Ui.keepAll(head)), s);
         add(Ui.body(ctx, baemin ? "지금 시키려는 이유가 뭐예요?" : "지금 사려는 이유가 뭐예요?"), Ui.Space.STACK);
         List<TextView> chips = new ArrayList<>();
         List<String> reasons = s.lightChips != null ? s.lightChips : QuestionTemplates.lightChips(s.eval, s.attempt);
         for (String c : reasons) {
-            chips.add(Ui.chip(ctx, c, false, v -> cb.onReason(s, c)));
+            chips.add(Ui.chipCompact(ctx, c, v -> cb.onReason(s, c)));
         }
         add(Ui.chipFlow(ctx, chips), Ui.Space.STACK);
         add(stopButton(s), Ui.Space.STACK);
@@ -360,7 +360,7 @@ final class OverlayController {
             }
             if (!q.chips.isEmpty()) {
                 List<TextView> chips = new ArrayList<>();
-                for (Question.Chip c : q.chips) chips.add(Ui.chip(ctx, c.label, false, v -> answer(s, c.label, c.decision)));
+                for (Question.Chip c : q.chips) chips.add(Ui.chipCompact(ctx, c.label, v -> answer(s, c.label, c.decision)));
                 add(Ui.chipFlow(ctx, chips), Ui.Space.STACK);
             }
             add(optionalInput(s), Ui.Space.STACK);
@@ -459,21 +459,23 @@ final class OverlayController {
         if (s.summaryLoading || s.summaryText == null) {
             add(Ui.text(ctx, "숨숨이가 지금까지의 답을 정리하는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.STACK);
         } else {
-            LinearLayout sum = Ui.tintBox(ctx, fieldBg(), Ui.Pad.ANSWER_BOX, Ui.Pad.ANSWER_BOX);
-            TextView t = Ui.text(ctx, "", Ui.Font.BODY, Ui.TEXT, Ui.REGULAR);
-            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(s.summaryText);
+            LinearLayout sum = Ui.tintBox(ctx, fieldBg(), 18, 18);
+            TextView t = Ui.text(ctx, "", 16, Ui.TEXT, Ui.REGULAR);
+            // 읽기 편하게: 글자 크기 16, 줄 사이 넉넉히, 낱말 가운데서 줄이 안 바뀌게
+            t.setLineSpacing(Ui.dp(ctx, 7), 1.0f);
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(Ui.keepAll(s.summaryText));
             if (s.adviceText != null && !s.adviceText.isEmpty()) {
                 sb.append(' ');
                 int from = sb.length();
-                sb.append(s.adviceText);
+                sb.append(Ui.keepAll(s.adviceText));
                 sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.GREEN), from, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             t.setText(sb);
             sum.addView(t);
-            add(sum, Ui.Space.STACK);
+            add(sum, 16);
         }
-        add(stopButton(s), Ui.Space.STACK);
+        add(stopButton(s), 18);
         // [그만둘게요]보다 작게 둔다 (CLAUDE.md UI 규칙: 결제로 바로 넘어가는 큰 버튼은 만들지 않는다).
         TextView buy = Ui.linkButton(ctx, s.attempt.app == TargetApp.BAEMIN ? "그래도 시킬게요" : "그래도 살게요", v -> cb.onBuy(s));
         add(Ui.centered(ctx, buy), Ui.Space.STACK);

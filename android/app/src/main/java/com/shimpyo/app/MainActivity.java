@@ -743,7 +743,7 @@ public class MainActivity extends Activity {
         // 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). 그 아래 "오늘 쓸 수 있는 돈"
         add(homeHeader(s.lastSyncTs, now), HOME_TOP_GAP);
         add(homeSpeech(st), 2);       // 숨숨이가 "이번 달 N번 멈춰서 ○원 아꼈어요!" (상자 없이 말하듯)
-        add(todayBudgetCard(b), 6);
+        add(todayBudgetCard(b), HOME_GAP);
         if (!serviceEnabled()) {
             add(Ui.alertBox(this, "결제 감지가 꺼져 있어요",
                     "설정 › 접근성 › 설치된 앱에서 결제 감지를 켜야 배민·쿠팡·무신사 결제 화면에서 질문이 떠요.",
@@ -769,16 +769,23 @@ public class MainActivity extends Activity {
         maybeShowReview(recs, now);
     }
 
-    /** 홈: "오늘 쓸 수 있는 돈" 위에서 숨숨이가 한마디 (상자 없이). 누르면 멈춘 결제 목록. */
+    /** 홈: "오늘 쓸 수 있는 돈" 위에서 숨숨이가 말풍선으로 한마디. 누르면 멈춘 결제 목록. */
     private View homeSpeech(Stats st) {
         LinearLayout row = Ui.h(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(new Sumsumi(this, st.prevented == 0 ? Sumsumi.Mood.NORMAL : Sumsumi.Mood.PROUD, true), Ui.square(this, Ui.Size.HEADER_FACE));
-        String msg = st.prevented == 0 ? "멈춘 결제가 생기면 여기서 알려 드릴게요"
+        row.addView(new Sumsumi(this, st.prevented == 0 ? Sumsumi.Mood.NORMAL : Sumsumi.Mood.PROUD, true), Ui.square(this, HOME_SPEECH_FACE));
+        row.addView(Ui.bubbleTail(this, Ui.WHITE));
+        String msg = st.prevented == 0 ? "아직 멈춘 결제가 없어요!"
                 : "이번 달 " + st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요!";
-        TextView t = Ui.text(this, msg, Ui.Font.BODY, Ui.TEXT, Ui.BOLD);
-        Ui.inlineFill(row, t, Ui.Space.ITEM);
-        Ui.inline(row, Ui.text(this, "›", Ui.Font.HEADING, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
+        LinearLayout bubble = Ui.h(this);
+        bubble.setGravity(Gravity.CENTER_VERTICAL);
+        bubble.setBackground(Ui.round(this, Ui.WHITE, 22));
+        Ui.pad(bubble, this, 18, 12, 14, 12);
+        TextView t = Ui.text(this, Ui.keepAll(msg), 17, Ui.TEXT, Ui.REGULAR);
+        t.setTypeface(Ui.cuteFont(this));
+        Ui.inlineFill(bubble, t, 0);
+        Ui.inline(bubble, Ui.text(this, "›", Ui.Font.HEADING, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
+        row.addView(bubble, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.setOnClickListener(v -> open(PAGE_STOPPED));
         return row;
     }
@@ -803,7 +810,9 @@ public class MainActivity extends Activity {
     /** 홈 맨 위 여백(dp): 기본 화면 여백 위에 더한다. */
     private static final int HOME_TOP_GAP = 10;
     /** 홈 카드와 카드 사이 위아래 간격(dp). 다른 화면의 카드 간격(Ui.Space.BLOCK=12)보다 넓다. */
-    private static final int HOME_GAP = 16;
+    private static final int HOME_GAP = 20;
+    /** 홈 맨 위 말풍선 속 숨숨이 크기(dp). */
+    private static final int HOME_SPEECH_FACE = 60;
     /** 한 화면에 맞추려고 홈 카드 위아래 안쪽 여백을 조금 줄인다(dp). */
     private static final int HOME_TODAY_PAD_V = 12, HOME_ENTRY_PAD_V = 9, HOME_LIST_PAD_V = 12;
     /** 홈이 스크롤 없이 한 화면에 들어가야 하는 최소 결제 내역 줄 수. */
@@ -834,17 +843,15 @@ public class MainActivity extends Activity {
 
         LinearLayout c = Ui.tintBox(this, todayBg(b.signal()), Ui.Pad.TODAY_CARD, HOME_TODAY_PAD_V);
         c.setBackground(Ui.round(this, todayBg(b.signal()), HOME_RADIUS));
-        // 왼쪽 위 숨숨이: 여유 → 웃음, 주의 → 갸웃, 초과 → 걱정
+        // 숨숨이는 위쪽 말풍선으로 옮겼고, 이 카드는 글자만 둔다
         LinearLayout head = Ui.h(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         int signal = b.signal();
-        Sumsumi.Mood mood = signal == 0 ? Sumsumi.Mood.OKAY : signal == 1 ? Sumsumi.Mood.CURIOUS : Sumsumi.Mood.WORRIED;
-        head.addView(new Sumsumi(this, mood, true), Ui.square(this, Ui.Size.BUDGET_FACE));
         LinearLayout texts = Ui.v(this);
         texts.addView(Ui.text(this, "오늘 쓸 수 있는 돈", Ui.Font.SMALL, Ui.TEXT, Ui.BOLD));
         String amount = b.available >= 0 ? Money.won(b.available) + " 남음" : Money.won(-b.available) + " 초과";
         Ui.stack(texts, Ui.text(this, amount, Ui.Font.AMOUNT, b.available < 0 ? Ui.RED : Ui.TEXT, Ui.BOLD), Ui.Space.LINE);
-        Ui.inlineFill(head, texts, Ui.Space.ROW);
+        Ui.inlineFill(head, texts, 0);
         c.addView(head, Ui.fillW());
         float ratio = b.limit == 0 ? 1f : Math.min(1f, (float) b.todaySpent / b.limit);
         // 게이지 색: 초과 → 빨강, 거의 다 씀(주의) → 노랑, 여유 → 먹색

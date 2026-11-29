@@ -722,6 +722,51 @@ final class Ui {
         return t;
     }
 
+    /** 개입 화면용 작은 칩 (14 Medium, 안쪽 여백 7/13). 공용 칩(chip)보다 한 단계 작다. */
+    static TextView chipCompact(Context c, String label, View.OnClickListener click) {
+        TextView t = text(c, label, Font.LABEL, TEXT, MEDIUM);
+        t.setGravity(Gravity.CENTER);
+        setChipSelected(c, t, false);
+        pad(t, c, 13, 7);
+        if (click != null) t.setOnClickListener(click);
+        return t;
+    }
+
+    /**
+     * 한글을 낱말(어절) 단위로만 줄바꿈하게 한다: 띄어쓰기 없이 붙은 글자(한글·숫자·괄호) 사이에 줄바꿈 금지 문자(U+2060)를 끼워 넣는다.
+     * 안 하면 "하셨어 / 요.", "17,000 / 원"처럼 낱말 한가운데서 줄이 바뀔 수 있다. 화면에 그릴 글자에만 쓴다.
+     */
+    static String keepAll(String s) {
+        if (s == null || s.length() < 2) return s;
+        StringBuilder b = new StringBuilder(s.length() * 2);
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            b.append(ch);
+            if (i + 1 < s.length() && !Character.isWhitespace(ch) && !Character.isWhitespace(s.charAt(i + 1))) b.append('\u2060');
+        }
+        return b.toString();
+    }
+
+    /** 말풍선 꼬리: 왼쪽(숨숨이 쪽)을 가리키는 작은 삼각형. */
+    static View bubbleTail(Context c, int color) {
+        final int w = dp(c, 9), h = dp(c, 16);
+        View v = new View(c) {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Path path = new Path();
+            @Override protected void onDraw(Canvas cv) {
+                p.setColor(color);
+                path.reset();
+                path.moveTo(0, getHeight() / 2f);
+                path.lineTo(getWidth(), getHeight() / 2f - h / 2f);
+                path.lineTo(getWidth(), getHeight() / 2f + h / 2f);
+                path.close();
+                cv.drawPath(path, p);
+            }
+        };
+        v.setLayoutParams(new LinearLayout.LayoutParams(w, h));
+        return v;
+    }
+
     /** 칩 선택 모양만 바꾼다 (화면을 다시 그리지 않고 고를 때). */
     static void setChipSelected(Context c, TextView t, boolean selected) {
         t.setBackground(selected ? roundStroke(c, BRAND_LIGHT, Radius.CHIP, BRAND, Size.STROKE_STRONG) : roundStroke(c, WHITE, Radius.CHIP, LINE));
@@ -1119,7 +1164,7 @@ final class Ui {
         LinearLayout row = h(c);
         row.setGravity(Gravity.TOP);
         row.addView(avatar(c), square(c, Size.AVATAR));
-        TextView b = text(c, question, Font.BODY, TEXT, MEDIUM);
+        TextView b = text(c, keepAll(question), Font.BODY, TEXT, MEDIUM);
         b.setBackground(corners(c, bg, Radius.BAR, Radius.CARD, Radius.CARD, Radius.CARD));
         pad(b, c, Pad.BUBBLE_H, Pad.BUBBLE_AI_V);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 276f);
