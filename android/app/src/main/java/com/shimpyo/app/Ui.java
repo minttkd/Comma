@@ -63,6 +63,7 @@ final class Ui {
     static final int AMBER = Color.parseColor("#8C6C23");      // status/amber
     static final int AMBER_BG = Color.parseColor("#F7F0DE");   // status/amber-bg
     static final int GREEN = Color.parseColor("#37624C");      // status/green · 서비스 색(쉼표 초록)
+    static final int SPEECH_BG = Color.parseColor("#9ADBA6");   // 홈 숨숨이 말풍선 · 눈에 띄는 초록 (오늘 카드 연초록 D3E5D8과 구분, 먹색 글씨 대비 9:1)
     static final int GREEN_BG = Color.parseColor("#E8EFE9");   // status/green-bg
     // 홈 "오늘 쓸 수 있는 돈" 상태 바탕: 태그 · 기록 줄의 연한 상태색보다 한 단계 진하게 (상태가 멀리서도 보이게)
     static final int TODAY_OK_BG = Color.parseColor("#D3E5D8");   // 여유
