@@ -1254,7 +1254,7 @@ public class MainActivity extends Activity {
                 // 앱, 제목, 금액, 결과, 강도, 고른 이유, 다음 날 회고, 멈춘 질문, 야식, 식비
                 {TargetApp.MUSINSA, "울 코트", 129_000L, Outcome.PREVENTED, Intensity.STRONG, null, null, 3, false, false},
                 {TargetApp.BAEMIN, "교촌 허니콤보", 23_000L, Outcome.REASON_PAY, Intensity.LIGHT, "그냥 먹고 싶어요", "후회돼요", 0, true, false},
-                {TargetApp.BAEMIN, "떡볶이", 16_000L, Outcome.REASON_PAY, Intensity.LIGHT, "끼니 대용이에요", "만족해요", 0, false, false},
+                {TargetApp.BAEMIN, "떡볶이", 16_000L, Outcome.REASON_PAY, Intensity.LIGHT, "끼니 대신이에요", "만족해요", 0, false, false},
                 {TargetApp.COUPANG, "무선 이어폰", 89_000L, Outcome.PREVENTED, Intensity.MEDIUM, null, null, 1, false, false},
                 {TargetApp.COUPANG, "휴지·세제", 26_000L, Outcome.REASON_PAY, Intensity.LIGHT, "다 떨어졌어요", "만족해요", 0, false, false},
                 {TargetApp.MUSINSA, "스탠다드 옥스포드 셔츠", 39_000L, Outcome.DELIBERATE_PAY, Intensity.MEDIUM, null, "후회돼요", 0, false, false},

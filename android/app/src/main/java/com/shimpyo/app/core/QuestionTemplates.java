@@ -47,12 +47,12 @@ public final class QuestionTemplates {
     public static List<String> lightChips(Evaluation e, PaymentAttempt a) {
         List<String> c = new ArrayList<>();
         if (e.has(Trigger.LATE_NIGHT) && e.onlyPattern()) {
-            c.add("진짜 배고파요");
+            c.add("끼니 대신이에요");
             c.add("습관처럼 시켰어요");
             c.add("공부하느라요");
             c.add("약속이 있어요");
         } else if (a.app == TargetApp.BAEMIN) {
-            c.add("끼니 대용이에요");
+            c.add("끼니 대신이에요");
             c.add("약속이 있어요");
             c.add("습관처럼 시켰어요");
             c.add("그냥 먹고 싶어요");
@@ -131,8 +131,8 @@ public final class QuestionTemplates {
                         q = new Question(type, Money.won(a.amount) + "짜리 주문이에요. 오늘 특별한 날이에요?",
                                 new Chip("특별한 날이에요"), new Chip("그냥 먹고 싶어요"), new Chip("잘 모르겠어요"));
                     } else {
-                        q = new Question(type, prefix + "지금 배가 고픈 거예요, 그냥 당기는 거예요?",
-                                new Chip("배가 고파요"), new Chip("그냥 당겨요"), new Chip("잘 모르겠어요"));
+                        q = new Question(type, prefix + "지금 끼니 대신인 거예요, 그냥 당기는 거예요?",
+                                new Chip("끼니 대신이에요"), new Chip("그냥 당겨요"), new Chip("잘 모르겠어요"));
                     }
                 } else if (a.judgment == Judgment.NEED) {
                     q = new Question(type, prefix + "지금 쓰던 건 어떤 상태예요?",

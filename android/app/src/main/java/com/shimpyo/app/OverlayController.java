@@ -493,19 +493,6 @@ final class OverlayController {
         return in;
     }
 
-    /** 질문 유형을 '내 답' 요약의 짧은 이름으로. */
-    private static String shortName(Question q, int index) {
-        if (q == null || q.type == null) return "질문 " + (index + 1);
-        switch (q.type) {
-            case "필요vs욕구": return "이유";
-            case "시점": return "미루기";
-            case "패턴": return "야식 패턴";
-            case "과거 연결": return "지난번과 다른 점";
-            case "미래의 나": return "급여일까지 지내기";
-            default: return q.type;
-        }
-    }
-
     /** A4·C3 결정 화면: 마지막 답에 결정이 없을 때만. */
     private void renderDecision(Session s) {
         if (s.summaryText == null && !s.summaryLoading) { // 답 정리 문장을 아직 안 만들었다 → 준비 요청
@@ -513,21 +500,22 @@ final class OverlayController {
             cb.requestNext(s);
         }
         add(Ui.title(ctx, "어떻게 할까요?"), Ui.Space.STACK);
-        LinearLayout mine = Ui.tintBox(ctx, fieldBg(), Ui.Pad.ANSWER_BOX, Ui.Pad.ANSWER_BOX);
-        mine.addView(Ui.caption(ctx, "내 답"));
-        int n = Math.min(s.answers.size(), s.questions.size());
-        for (int i = 0; i < n; i++) {
-            Ui.stack(mine, Ui.text(ctx, shortName(s.questions.get(i), i) + " → " + s.answers.get(i), Ui.Font.BODY, Ui.TEXT, Ui.REGULAR), Ui.Space.TIGHT);
-        }
-        add(mine, Ui.Space.STACK);
-        // 숨숨이 정리: 내 답을 한 줄로 묶고 추천 방향을 말한다 (결정은 아래 버튼으로 사용자가).
+        // 내 답을 한 줄로 묶고 추천 방향을 이어서 말한다 (결정은 아래 버튼으로 사용자가). 줄은 글자 수에 맞춰 자연스럽게 넘어간다.
         if (s.summaryLoading || s.summaryText == null) {
             add(Ui.text(ctx, "숨숨이가 지금까지의 답을 정리하는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.STACK);
         } else {
             LinearLayout sum = Ui.tintBox(ctx, fieldBg(), Ui.Pad.ANSWER_BOX, Ui.Pad.ANSWER_BOX);
-            sum.addView(Ui.caption(ctx, "숨숨이 정리"));
-            Ui.stack(sum, Ui.text(ctx, s.summaryText, Ui.Font.BODY, Ui.TEXT, Ui.REGULAR), Ui.Space.TIGHT);
-            Ui.stack(sum, Ui.text(ctx, s.adviceText, Ui.Font.BODY, Ui.GREEN, Ui.BOLD), Ui.Space.TIGHT);
+            TextView t = Ui.text(ctx, "", Ui.Font.BODY, Ui.TEXT, Ui.REGULAR);
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(s.summaryText);
+            if (s.adviceText != null && !s.adviceText.isEmpty()) {
+                sb.append(' ');
+                int from = sb.length();
+                sb.append(s.adviceText);
+                sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.GREEN), from, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            t.setText(sb);
+            sum.addView(t);
             add(sum, Ui.Space.STACK);
         }
         add(stopButton(s), Ui.Space.STACK);
