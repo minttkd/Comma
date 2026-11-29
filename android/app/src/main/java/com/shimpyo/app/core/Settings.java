@@ -56,7 +56,8 @@ public class Settings {
 
     public String apiKey = "";
     public String model = "claude-haiku-5-5";
-    public int aiTimeoutMs = 2000;
+    /** AI 응답을 기다리는 시간. 넘으면 기본 질문·키워드 판정으로 대체 (모바일 망에서 2초는 빠듯해 3.5초). */
+    public int aiTimeoutMs = 3500;
 
     // ---- 테스트
     /** 0~23이면 현재 시각의 '시'를 이 값으로 간주 (야식 테스트용). -1이면 실제 시각. */
