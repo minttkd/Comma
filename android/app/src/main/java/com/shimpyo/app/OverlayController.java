@@ -56,9 +56,17 @@ final class OverlayController {
     private final Callbacks cb;
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
-    /** 질문·결정 화면 시트의 높이 = 화면 높이의 이 비율 (단계마다 크기가 바뀌지 않게 고정). */
-    static final float SHEET_HEIGHT_RATIO = 0.62f;
-    private boolean fixedSheet = false;
+    /** 질문이 쌓여 시트가 커질 때의 최대 높이 = 화면 높이의 이 비율. */
+    static final float SHEET_MAX_RATIO = 0.62f;
+    /** 대화 영역(스크롤). 시트가 최대 높이를 넘을 때만 남는 자리를 채우며 스크롤된다. */
+    private ScrollView convScroll;
+
+    private void setConvFlexible(boolean flexible) {
+        if (convScroll == null) return;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) convScroll.getLayoutParams();
+        lp.height = flexible ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+        lp.weight = flexible ? 1f : 0f;
+    }
     private LinearLayout sheet;
     private Session session;
     private View toastView;
@@ -108,10 +116,19 @@ final class OverlayController {
         root = new FrameLayout(ctx) {
             @Override
             protected void onMeasure(int wSpec, int hSpec) {
-                // 질문·결정 화면은 단계가 바뀌어도 시트 높이가 같다 (키보드로 창이 줄면 그만큼만 줄어든다)
+                // 시트는 내용만큼 자라고, 질문이 쌓여 커져도 화면 높이의 62%까지만. 그 이상이면 대화 영역만 스크롤된다.
                 if (sheet != null && sheet.getLayoutParams() != null) {
-                    int fixed = Math.min((int) (ctx.getResources().getDisplayMetrics().heightPixels * SHEET_HEIGHT_RATIO), MeasureSpec.getSize(hSpec));
-                    sheet.getLayoutParams().height = fixedSheet ? fixed : ViewGroup.LayoutParams.WRAP_CONTENT;
+                    ViewGroup.LayoutParams sl = sheet.getLayoutParams();
+                    sl.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    setConvFlexible(false);
+                    super.onMeasure(wSpec, hSpec);
+                    int cap = Math.min((int) (ctx.getResources().getDisplayMetrics().heightPixels * SHEET_MAX_RATIO), MeasureSpec.getSize(hSpec));
+                    if (convScroll != null && sheet.getMeasuredHeight() > cap) {
+                        sl.height = cap;
+                        setConvFlexible(true);
+                        super.onMeasure(wSpec, hSpec);
+                    }
+                    return;
                 }
                 super.onMeasure(wSpec, hSpec);
             }
@@ -288,7 +305,7 @@ final class OverlayController {
         if (s.retryAfterStop && s.answers.isEmpty()) {
             add(Ui.tintNote(ctx, QuestionTemplates.retryLine(s.attempt.app), Ui.Font.SMALL, Ui.BRAND, Ui.Radius.NOTE, Ui.Pad.RETRY_NOTE_H, Ui.Pad.RETRY_NOTE_V), Ui.Space.STACK);
         }
-        fixedSheet = s.eval.intensity != Intensity.LIGHT;
+        convScroll = null;
         if (s.eval.intensity == Intensity.LIGHT) renderLight(s);
         else renderDialogue(s);
     }
@@ -387,9 +404,10 @@ final class OverlayController {
             Ui.stack(conv, aiBubble(q.text, false), n > 0 ? Ui.Space.STACK : 0);
         }
         addContextRow(s);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = Ui.dp(ctx, 8);
         sheet.addView(scroll, slp);
+        convScroll = scroll;
         // 늘 가장 아래(= 방금 온 질문)가 보이게: 배치가 바뀔 때마다 맨 아래로
         scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scroll.scrollTo(0, Math.max(0, conv.getMeasuredHeight() - (b - t))));
 
@@ -500,8 +518,6 @@ final class OverlayController {
             sum.addView(t);
             add(sum, 16);
         }
-        View fill = new View(ctx); // 남는 높이는 여기서 받아, 버튼이 질문 화면처럼 시트 아래에 붙는다
-        sheet.addView(fill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         add(stopButton(s), 18);
         // [그만둘게요]보다 작게 둔다 (CLAUDE.md UI 규칙: 결제로 바로 넘어가는 큰 버튼은 만들지 않는다).
         TextView buy = Ui.linkButton(ctx, s.attempt.app == TargetApp.BAEMIN ? "그래도 시킬게요" : "그래도 살게요", v -> cb.onBuy(s));
