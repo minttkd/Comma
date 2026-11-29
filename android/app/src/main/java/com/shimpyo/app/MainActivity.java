@@ -698,22 +698,22 @@ public class MainActivity extends Activity {
      * 온보딩을 마칠 때 연결한 계좌의 이번 주기 내역을 넣는다 (오픈뱅킹 연동 전 데모 데이터).
      * 수민: 10일째(급여일까지 20일) · 급여일 뒤 지출 95,000원 · 오늘 점심 8,000원 → 오늘 한도 14,000원 중 6,000원 남음,
      *       식비 예산 10만 원 중 5만 원 사용, 지난달 결제 12건(리포트)
-     * 지수: 26일째(급여일까지 5일) · 급여일 뒤 지출 805,000원 · 오늘 점심 10,000원 → 오늘 한도 25,000원 중 15,000원 남음,
-     *       식비 예산 25만 원 중 15.3만 원 사용, 지난 주기 무신사 후드 집업 '후회돼요'
+     * 지수: 12일째(급여일까지 18일) · 급여일 뒤 지출 246,000원 · 오늘 점심 10,000원 → 오늘 한도 38,000원 중 28,000원 남음,
+     *       식비 예산 25만 원 중 9.3만 원 사용, 지난 주기 무신사 후드 집업 '후회돼요'
      */
     private void seedPersona(Personas.P p) {
         Settings st = store.settings();
         LocalDate today = LocalDate.now(zone);
-        // 급여일까지 남은 일수가 달라 오늘 쓸 수 있는 돈이 다르게 나온다 (수민 20일 남음, 지수 5일 남음)
-        st.cycleStartOverride = today.minusDays(p == Personas.P.JISU ? 25 : 10).toEpochDay();
+        // 급여일까지 남은 일수가 달라 오늘 쓸 수 있는 돈이 다르게 나온다 (수민 20일 남음, 지수 18일 남음)
+        st.cycleStartOverride = today.minusDays(p == Personas.P.JISU ? 12 : 10).toEpochDay();
         st.lateResetTs = 0;
         store.saveSettings(st);
         store.clearRecords();
         if (p == Personas.P.JISU) {
-            addSync("급여일 뒤 계좌 지출", 805_000, today.minusDays(1), 12, 0, false);
+            addSync("급여일 뒤 계좌 지출", 246_000, today.minusDays(1), 12, 0, false);
             addSync("외식 · 회사 근처 점심", 10_000, today, 12, 20, false);
-            addSync("마트 장보기", 92_000, today.minusDays(12), 19, 40, true);
-            addSync("쿠팡 식료품", 61_000, today.minusDays(5), 21, 15, true);
+            addSync("마트 장보기", 62_000, today.minusDays(9), 19, 40, true);
+            addSync("쿠팡 식료품", 31_000, today.minusDays(4), 21, 15, true);
             Record r = new Record();
             r.ts = today.minusDays(30).atTime(23, 10).atZone(zone).toInstant().toEpochMilli();
             r.app = TargetApp.MUSINSA;
