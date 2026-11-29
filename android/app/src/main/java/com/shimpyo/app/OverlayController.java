@@ -271,6 +271,7 @@ final class OverlayController {
         sheet.removeAllViews();
         // 서비스 색: 시트 바탕은 연초록, 말풍선 · 입력칸은 흰색
         sheet.setBackground(Ui.corners(ctx, Ui.BRAND_LIGHT, Ui.Radius.SHEET, Ui.Radius.SHEET, 0, 0));
+        addHandle();
         // 방금 멈춘 뒤 다시 결제를 누른 경우: 첫 화면에만 맥락 한 줄을 붙인다.
         if (s.retryAfterStop && s.answers.isEmpty()) {
             add(Ui.tintNote(ctx, QuestionTemplates.retryLine(s.attempt.app), Ui.Font.SMALL, Ui.BRAND, Ui.Radius.NOTE, Ui.Pad.RETRY_NOTE_H, Ui.Pad.RETRY_NOTE_V), Ui.Space.STACK);
@@ -312,6 +313,38 @@ final class OverlayController {
         add(stopButton(s), Ui.Space.STACK);
     }
 
+    /** 시트 맨 위 손잡이 막대 (아래에서 올라온 시트라는 표시). */
+    private void addHandle() {
+        View bar = new View(ctx);
+        bar.setBackground(Ui.round(ctx, Color.parseColor("#C5D1C9"), 2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(ctx, 36), Ui.dp(ctx, 4));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        sheet.addView(bar, lp);
+    }
+
+    /** 질문 화면 맨 위 줄: 왼쪽에 "오늘 남은 돈 · 이 결제" 한 줄, 오른쪽에 작은 ✕. 숫자는 계산값. */
+    private void addContextRow(Session s) {
+        LinearLayout row = Ui.h(ctx);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = Ui.text(ctx, "", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR);
+        t.setText(contextLine(s));
+        Ui.inlineFill(row, t, 2);
+        Ui.inline(row, Ui.closeButtonSmall(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
+        add(row, 4);
+    }
+
+    private CharSequence contextLine(Session s) {
+        BudgetEngine.State b = s.eval.budget;
+        String pay = Money.won(s.attempt.amount);
+        String head = b == null ? "이 결제 " : b.available >= 0 ? "오늘 남은 돈 " + Money.won(b.available) + " · 이 결제 " : "오늘 한도 초과 · 이 결제 ";
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(head);
+        int st = sb.length();
+        sb.append(pay);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.TEXT), st, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), st, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
     /** 맨 위 줄: 왼쪽 내용(제목·채팅) + 오른쪽 위 작은 ✕. 위쪽 머리줄은 두지 않는다. */
     private void addTopRow(View left, Session s) {
         LinearLayout row = Ui.h(ctx);
@@ -350,7 +383,8 @@ final class OverlayController {
         } else {
             Ui.stack(conv, aiBubble(q.text, false), n > 0 ? Ui.Space.STACK : 0);
         }
-        addTopRow(scroll, s);
+        addContextRow(s);
+        add(scroll, 8);
         scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
 
         if (q != null && !s.loading) {
