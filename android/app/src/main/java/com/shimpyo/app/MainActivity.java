@@ -768,15 +768,15 @@ public class MainActivity extends Activity {
         View tileR = Ui.statTile(this, "식비 예산", Money.won(b.foodRemaining), man(b.foodBudget) + " 원 중 남음", true,
                 tileBar(b.foodRemaining, b.foodBudget), remainColor(b.foodRemaining), remainTrack(b.foodRemaining));
         // 홈 카드 모양: 숨숨이처럼 둥글게, 흰 카드는 테두리 없이
-        tileL.setBackground(Ui.round(this, Ui.WHITE, HOME_RADIUS));
-        tileR.setBackground(Ui.round(this, Ui.WHITE, HOME_RADIUS));
+        tileL.setBackground(Ui.round(this, Ui.WHITE, HOME_CARD_RADIUS));
+        tileR.setBackground(Ui.round(this, Ui.WHITE, HOME_CARD_RADIUS));
         homeGap();
         add(Ui.tilePair(this, tileL, tileR, Ui.Space.BLOCK), 0);
         int reportDefault = ReportViews.defaultOffset(s, recs, LocalDate.now(zone), zone);
         homeGap();
-        add(homeEntry(new Sumsumi(this, Sumsumi.Mood.OKAY, true).prop(topCategoryProp(s, recs, reportDefault)), null,
+        content.addView(homeEntry(new Sumsumi(this, Sumsumi.Mood.OKAY, true).prop(topCategoryProp(s, recs, reportDefault)), null,
                 "지난 달 소비 돌아보기", Ui.REPORT_BG, Ui.REPORT_FG, Ui.REPORT_FG,
-                v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), 0);
+                v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), Ui.wrap()); // 칸 폭도 글자와 → 만큼만
         homeGap();
         add(Ui.sectionHeader(this, "결제 내역", "더보기 ›", v -> open(PAGE_RECORDS)), 0);
         LinearLayout recent = recentRecordsCard(recs);
@@ -808,9 +808,10 @@ public class MainActivity extends Activity {
         Ui.pad(bubble, this, 18, 15, 14, 15);
         TextView t = Ui.text(this, Ui.keepAll(msg), 17, Ui.TEXT, Ui.REGULAR);
         t.setTypeface(Ui.cuteFont(this));
-        Ui.inlineFill(bubble, t, 0);
+        Ui.inline(bubble, t, 0);
         Ui.inline(bubble, Ui.text(this, "›", Ui.Font.HEADING, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
-        row.addView(bubble, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)); // 한 줄이어도 숨숨이 높이만큼 채워 위아래 빈 칸이 없다
+        // 폭은 글자와 › 만큼만 (› 가 오른쪽 끝에 떨어져 붙지 않게), 높이는 숨숨이 높이만큼 채워 위아래 빈 칸이 없다
+        row.addView(bubble, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         row.setOnClickListener(v -> open(PAGE_STOPPED));
         return row;
     }
@@ -850,7 +851,7 @@ public class MainActivity extends Activity {
         boolean over = b.todaySpent > b.limit;
 
         LinearLayout c = Ui.tintBox(this, todayBg(b.signal()), Ui.Pad.TODAY_CARD, HOME_TODAY_PAD_V);
-        c.setBackground(Ui.round(this, todayBg(b.signal()), HOME_RADIUS));
+        c.setBackground(Ui.round(this, todayBg(b.signal()), HOME_CARD_RADIUS));
         // 숨숨이는 위쪽 말풍선으로 옮겼고, 이 카드는 글자만 둔다
         LinearLayout head = Ui.h(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -894,7 +895,7 @@ public class MainActivity extends Activity {
             t.setAutoSizeTextTypeUniformWithConfiguration(13, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         if (caption != null) Ui.stack(texts, t, Ui.Space.TEXT);
         else texts.addView(t);
-        b.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        b.addView(texts, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)); // 폭은 글자와 → 만큼만
         // 화살표 글자: 글꼴 위아래 여백을 빼고 칸 위아래 가운데에
         TextView arrow = Ui.text(this, "→", 26, fg, Ui.BOLD);
         arrow.setIncludeFontPadding(false);
@@ -913,8 +914,10 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** 홈 카드 모서리: 숨숨이처럼 둥글게. */
+    /** 말풍선 · "소비 돌아보기" 칸 모서리: 숨숨이처럼 둥글게. */
     private static final int HOME_RADIUS = 22;
+    /** 오늘 쓸 수 있는 돈 · 요약 타일 모서리: 덜 둥글게. */
+    private static final int HOME_CARD_RADIUS = 12;
 
     /** 남은 비율 (0~1). 전체가 0이면 0. */
     private static float remainRatio(long remaining, long total) {
