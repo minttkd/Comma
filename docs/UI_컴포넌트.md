@@ -17,7 +17,7 @@
 | 이름 | 밝게 | 어둡게 | Figma |
 |---|---|---|---|
 | `BRAND` | #292D2B | #DCE4DE | brand/blue · brand/navy (먹색) |
-| `BRAND_LIGHT` | #EAF1EC | #2A3C32 | brand/blue-light · 서비스 색 연한 바탕 (개입 시트, 다음 달엔 상자) |
+| `BRAND_LIGHT` | #EAF1EC | #2A3C32 | brand/blue-light · 서비스 색 연한 바탕 (개입 시트, 줄이고 싶은 결제 상자) |
 | `TEXT` | #292D2B | #E6EBE7 | text/primary |
 | `MUTED` | #737A75 | #A3ACA6 | text/muted |
 | `SUBTLE` | #879A8A | #8FA396 | text/subtle |
@@ -175,7 +175,7 @@
 | 함수 | 모양 |
 |---|---|
 | `chip(c, label, selected, click)` | Chip · Chip/Selected |
-| `accentChip(c, label, selected, click)` · `setAccentChipSelected` | 서비스 색 칩: 고르면 초록 바탕 + 흰 글자 (리포트 회고 답) |
+| `accentChip(c, label, selected, click)` · `setAccentChipSelected` | 서비스 색 칩: 고르면 초록 바탕 + 흰 글자 (리포트 줄이고 싶은 결제 · 회고 답) |
 | `chipFlow(c, chips)` · `chipGrid(c, chips, perRow)` | 칩 줄바꿈 배치 · 같은 폭 배치 |
 | `tag(c, label, Tone)` | Tag (radius 8, 12 Medium) |
 | `smallTag(c, label, Tone)` | 작은 태그 (radius 6, 12 Bold) |
@@ -236,13 +236,12 @@
 | `Motion` | 시간 · 크기 값: 누름 90ms · 돌아옴 160ms · 나타남 240ms · 자라기 650ms · 조각 튀어나옴 180ms, 누름 크기 97%, 올라오는 거리 10dp | 아래 전부 |
 | `pressable(v)` | 누르는 동안 97%로 작아졌다 돌아온다 (StateListAnimator) | `button` · `chip` · `filterButton` · `entryBar`, 데모 줄, 리포트 카테고리 줄 |
 | `countUp(t, to, format)` | 금액이 0부터 실제 값까지 올라간다 | 홈 오늘 쓸 수 있는 돈, 리포트 아낀 돈, 자세히 화면 합계 |
-| `growIn(v, onProgress)` | 0 → 1 진행값을 한 번 흘려준다 (그래프가 자라며 그려지게) | `PieChart`(12시부터 한 바퀴) · `WeekBars`(아래에서 위로) · `DiffBar`(가운데에서 양쪽으로) |
+| `growIn(v, onProgress)` | 0 → 1 진행값을 한 번 흘려준다 (그래프가 자라며 그려지게) | `WeekBars`(아래에서 위로) · `DiffBar`(가운데에서 양쪽으로) |
 | `growX(fill)` | 막대 채움이 왼쪽부터 차오른다 | `bar()` 전부 |
 | `startWhenShown(v, anim)` | 화면에 실제로 보일 때 시작 (스크롤 아래 그래프는 내려서 보일 때) | 위 셋이 안에서 쓴다 |
 | `nudge(v, delay)` | 한 번만 살짝 커졌다 돌아온다 (눈길을 잠깐) | 홈 "리포트 보기 →", 앱을 연 뒤 첫 홈에서 한 번만 |
 | `enter(v)` | 내용이 살짝 아래에서 올라오며 나타난다 | `MainActivity.refresh()`: 다른 화면으로 바뀔 때만, 해/달 토글로 색이 바뀔 때 |
 
-- 원그래프 조각은 누르면 바로 커지지 않고 180ms 동안 부드럽게 튀어나오고, 나머지는 같이 흐려진다 (`PieChart.retarget`).
 - 해/달 토글은 화면을 통째로 다시 만들지 않고(`recreate` 없이) 그 자리에서 색을 바꿔 다시 그린다 (`MainActivity.switchTheme`).
 
 ## 홈(S04) 색 규칙
@@ -307,22 +306,26 @@ UI 갤러리의 "개입 화면 미리보기"에서 바로 눌러 볼 수 있다.
 고른 달은 `ReportViews.cycleAt(settings, today, offset)`으로 정하고, 화면 문구의 "이번 달"은 지난달을 볼 때 "10월"처럼 바뀐다 (`Data.period`). 하위 화면(돌아본 기록 · 결제 자세히)도 같은 달을 본다.
 홈 입구 "N월 소비 돌아보기"도 같은 달의 원그래프 · 멈춘 결제를 보여 준다.
 
-1. **이번 달 결제 vs 후회** (서비스 색 강조 카드): 결제 합계 중 다음 날 '후회돼요'라고 답한 금액 · 비율 (막대 + 후회 / 그 밖의 결제 두 줄).
-   아래 **무엇에 썼나요** 카드에 결제 · 후회 원그래프 두 개(`ReportViews.PieChart`, 도넛 모양, 큰 순 5조각 + 나머지는 "그 밖").
-   조각을 누르면 그 조각이 커진 채로 남고(나머지는 흐려짐) 가운데에 이름 · 금액 · 비율이 나온다. 같은 조각이나 가운데를 다시 누르면 풀린다 (마우스가 있으면 올리기만 해도 보인다). 그래프를 눌러도 화면은 넘어가지 않고, 그래프 아래 [결제 자세히 보기] [후회 자세히 보기] 버튼으로 **자세히 화면**에 간다 (`MainActivity.spendScreen` → `ReportViews.spendPage`): 합계 → 카테고리별 지출 막대(누르면 그 카테고리만) → 결제 목록.
+main 리포트(원그래프 · 후회한 결제 · 줄이고 싶은 결제)를 뼈대로, UI 쪽 카드를 사이에 넣었다.
+
+1. **이번 달 결제 vs 후회** (UI, 서비스 색 강조 카드): 결제 합계 중 다음 날 '후회돼요'라고 답한 금액 · 비율 (막대 + 후회 / 그 밖의 결제 두 줄).
+2. **어디에 많이 썼나요** (main): 원그래프 하나(`DonutChart`, 가운데 "가장 많이 쓴 곳 · 이름 · 비율", 기타가 가장 크면 "N월 지출 · 합계") + "전체" + 카테고리 줄(점 · 이름 · 비율 · 금액).
+   조각과 목록은 홈 입구 작은 원그래프와 같은 묶음(`slices`: 큰 순 5개 + 나머지 "그 밖 N곳" 회색)이다. 오른쪽 위 [자세히 ›] → **결제 자세히 화면** (`MainActivity.spendScreen` → `ReportViews.spendPage`): 합계 → 카테고리별 지출 막대(누르면 그 카테고리만) → 결제 목록.
    카테고리(`ReportViews.Category`)는 앱과 품목 판정으로 나눈다: 배민 → 배달 음식, 식비 예산에서 나간 것 → 식료품, 무신사 → 옷·잡화, 쿠팡 필요 판정 → 생활용품, 나머지 쿠팡 → 그 밖의 쇼핑. 판정 값이 없는 기록은 상품명 키워드(`KeywordJudge.looksNeed`)로 본다.
-   계좌 내역은 가맹점 이름으로 외식 · 카페 · 편의점으로 나누고(`Category.ofMerchant`), 모르는 가맹점은 기타 (맨 뒤). 색은 카테고리마다 고정(dataviz 기본 범주 팔레트 순서)이라 원그래프 · 막대 · 범례가 같은 색을 쓴다.
-2. **다음 달엔 어떤 결제를 줄이고 싶어요?** (연초록 상자): 이번 달 후회가 남은 가치를 앞에 두고, 고르면 쉼표가 한마디 한다.
-3. **쉼표로 아낀 돈**: 멈춘 결제 합계 · "말을 건 N번 중 M번 멈췄어요" · 급여일 기준 주별 막대 그래프(`ReportViews.WeekBars`, 한 가지 색, 막대 위에 값, 이번 주는 굵게, 아직 안 온 주는 흐리게).
-4. **돌아본 기록**: 가치 회고 한 문장 + 건수. 제목 줄 오른쪽 위 [더보기 ›]를 누르면 **돌아본 기록 화면**(`MainActivity.historyScreen` → `ReportViews.historyPage`)으로 넘어간다.
+   계좌 내역은 가맹점 이름으로 외식 · 카페 · 편의점으로 나누고(`Category.ofMerchant`), 모르는 가맹점은 기타 (맨 뒤). 색은 카테고리마다 고정(dataviz 기본 범주 팔레트 순서)이라 원그래프 · 막대 · 점이 같은 색을 쓴다.
+3. **다음 날 후회한 결제** (main): "배달 음식에서 후회가 가장 많았어요" · 카테고리 태그(건수 · 금액) · 결제 줄(날짜 · 그때 고른 이유). [자세히 ›] → 후회 자세히 화면.
+   카드 아래 회색 상자에 **돌아본 기록** 한 줄(UI): 가치 회고 한 문장 + 건수, [더보기 ›] → **돌아본 기록 화면**(`MainActivity.historyScreen` → `ReportViews.historyPage`).
    - **무엇 때문에 썼고, 다음 날 어땠나요**: 고른 이유를 가치로 묶어(`ReportViews.Value`: 사람 때문에 · 기분으로 · 대화 끝에) 가치마다 한 칸. 칸 바탕과 태그가 판정 색이다 (만족했어요 연초록 · 후회했어요 연빨강 · 반반이에요 / 아직 몰라요 회색). 만족/후회 막대 · 횟수와 금액 · 그 안의 이유들.
    - **그때 내가 한 말**: 대화에서 직접 적은 가장 긴 답을 인용 (`Record.qa`)
-   - **멈춘 결제, 지금은 어때요?** [아직 사고 싶어요] [안 사길 잘했어요]
-5. **미리 떼어 둔 돈, 평균과 비교** (맨 아래): 고정지출 5항목 · 마트 장보기 · 쿠팡 식료품마다 평균(= 떼어 둔 금액)과의 차이를 가운데가 평균인 막대로 (`ReportViews.DiffBar`, 더 나가면 오른쪽 빨강 · 덜 나가면 왼쪽 초록, 글자에 +/− 부호).
+   - **멈춘 결제, 지금은 어때요?** [아직 사고 싶어요] [안 사길 잘했어요] (미리보기, 저장 안 함)
+4. **쉼표로 아낀 돈** (UI): 멈춘 결제 합계 · "말을 건 N번 중 M번 멈췄어요" · 급여일 기준 주별 막대 그래프(`ReportViews.WeekBars`, 한 가지 색, 막대 위에 값, 이번 주는 굵게, 아직 안 온 주는 흐리게).
+5. **미리 떼어 둔 돈, 평균과 비교** (UI): 고정지출 5항목 · 마트 장보기 · 쿠팡 식료품마다 평균(= 떼어 둔 금액)과의 차이를 가운데가 평균인 막대로 (`ReportViews.DiffBar`, 더 나가면 오른쪽 빨강 · 덜 나가면 왼쪽 초록, 글자에 +/− 부호).
+   차이가 큰 3개(`SET_ASIDE_SHOWN`)만 펼치고, 나머지와 설명은 "나머지 N개 더 보기 ⌄"로 접어 둔다 (아직 청구 전인 항목은 맨 뒤).
    식비는 한 달 내내 나가서 "오늘까지 평균 속도"(평균 × 지난 날 비율)와 비교한다. 고정지출의 이번 달 금액은 `BackendSlots.fixedThisMonth`(지금은 데모 값, 계좌 연동 후 채움).
+6. **앞으로 어떤 결제를 줄이고 싶어요?** (main, 연초록 상자): 후회한 카테고리 → 많이 쓴 카테고리(합쳐 `REDUCE_OPTIONS` 5개까지) → 야식. 여러 개 고를 수 있고, 고르면 바로 `Settings.reduceTargets`에 저장된다. 고른 것마다 그달에 쓴 돈을 아래 흰 상자에 보여 준다.
 
 - **필요해서 한 결제는 회고에서 뺀다**: 생필품 · 끼니 이유 칩, AI가 필요(`Judgment.NEED`)로 판정한 결제. 이미 판단 기준이 정해진 것이라 가치판단이 아니다 (차민상).
-- 4 · 5는 화면만 있고 저장하지 않는다. 답을 어디에 둘지(Record 구조, `core/Stats` 후회율)는 차민상과 합의 후 연결.
+- 돌아본 기록 화면의 "멈춘 결제, 지금은 어때요?"는 화면만 있고 저장하지 않는다. 답을 어디에 둘지(Record 구조, `core/Stats` 후회율)는 차민상과 합의 후 연결.
 - 이유 → 가치 묶음은 초안이다 (`Value.of`). 기획 확인 필요.
 
 ## 화면 메서드 (`MainActivity`)
@@ -335,7 +338,7 @@ UI 갤러리의 "개입 화면 미리보기"에서 바로 눌러 볼 수 있다.
 | S04 홈 | `homeScreen()` | `homeHeader`(해/달 토글 · 톱니바퀴), `todayBudgetCard`, 리포트 입구(`entryBar` → 리포트), 최근 기록(`cardHeader`, 전체 기록 › → 기록), `recentRecordsCard`, `demoCard` |
 | S09 회고 | `showReview()` | `reviewSheetContent` |
 | 전체 기록 (홈 › 전체 기록 ›) | `recordsScreen()` | 오른쪽 위 보기 필터(`RecordFilter`: 전체 · 안 산 결제 · 고민하고 산 결제 · 후회한 결제 · 바로 한 결제 · 식비 지출 · 계좌 내역, 메뉴에 건수), `recordRow` |
-| S10 리포트 (홈 › 이번 달 쉼표) | `reportScreen()` → `ReportViews.render` | `regretHero`, `piesCard`, `nextMonthCard`, `savedCard`, `historyCard`, `setAsideCard` |
+| S10 리포트 (홈 › 이번 달 쉼표) | `reportScreen()` → `ReportViews.render` | `regretHero`, `spendCard`, `regretCard`(+ 돌아본 기록 한 줄), `savedCard`, `setAsideCard`, `reduceCard` |
 | 리포트 › 결제 · 후회 자세히 | `spendScreen()` → `ReportViews.spendPage` | 합계, `categoryCard`, 결제 목록(`recordRow`) |
 | 리포트 › 돌아본 기록 | `historyScreen()` → `ReportViews.historyPage` | `valuesCard`, `saidCard`, `stoppedCard` |
 | 설정 (홈 › 톱니바퀴) | `settingsScreen()` | `statusCard`, `numberField`, `testTools`, `logCard`, `screenTextCard` |

@@ -1201,8 +1201,8 @@ public class MainActivity extends Activity {
         add(Ui.text(this, cycle[0].format(md) + " ~ " + cycle[1].minusDays(1).format(md) + " · 급여일 기준",
                 Ui.Font.CAPTION, Ui.SUBTLE, Ui.REGULAR), Ui.Space.LINE);
 
-        // 결제 vs 후회 · 원그래프 → 다음 달엔 → 아낀 돈 그래프 → 돌아본 기록 → 미리 떼어 둔 돈 비교. 그리는 코드는 ReportViews.
-        ReportViews.render(this, content, d, zone, new ReportViews.Nav() {
+        // 결제 vs 후회 → 원그래프 → 후회한 결제(+ 돌아본 기록) → 아낀 돈 → 미리 떼어 둔 돈 → 줄이고 싶은 결제. 그리는 코드는 ReportViews.
+        ReportViews.render(this, content, store, d, zone, new ReportViews.Nav() {
             @Override
             public void openSpend(boolean regret, ReportViews.Category focus) {
                 spendRegret = regret;

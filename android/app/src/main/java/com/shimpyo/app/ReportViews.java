@@ -30,14 +30,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * 리포트(S10). 맨 위는 "이번 달 무엇에 가장 많이 썼는지"(카테고리별 지출), 그다음 "다음 달엔",
- * "쉼표로 아낀 돈"(주별 그래프), 맨 아래는 접어 둔 "돌아본 기록"(가치 회고)이다. 순서는 render() 참고.
+ * 리포트(S10). 맨 위는 "결제 vs 후회", 그다음 main 리포트의 원그래프 · 후회한 결제, "쉼표로 아낀 돈"(주별 그래프),
+ * "미리 떼어 둔 돈", 맨 아래 "앞으로 줄이고 싶은 결제"(저장). 가치 회고는 돌아본 기록 화면에 있다. 순서는 render() 참고.
  *
  * 가치 회고: 숫자 대신 "내가 무엇에 돈을 쓰고, 다음 날 어떻게 느꼈는지"로 돌아보게 한다.
  *
@@ -323,201 +325,6 @@ final class ReportViews {
         }
     }
 
-    /**
-     * 도넛 모양 원그래프. 조각을 누르면 그 조각이 커진 채로 남고(나머지는 흐려짐) 가운데에 이름 · 금액 · 비율이 나온다.
-     * 같은 조각이나 가운데를 다시 누르면 풀린다. 마우스가 있으면 올리기만 해도 보인다(hover, 손을 떼면 누른 상태로 돌아감).
-     * 다른 화면으로 넘어가지는 않는다 (그래프 아래 [자세히 보기] 버튼이 따로 있다).
-     */
-    static final class PieChart extends View {
-        private final List<Slice> slices;
-        private final long total;
-        private final String title;
-        /** 누른 조각 (-1이면 없음). */
-        private int selected = -1;
-        /** 마우스를 올린 조각 (-1이면 없음). 있으면 selected보다 먼저 보인다. */
-        private int hovered = -1;
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint gap = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint hole = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint big = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF oval = new RectF();
-        /** 처음 나타날 때 12시 방향부터 한 바퀴 그려지는 진행값 (0~1). */
-        private float grow = 1f;
-        /** 조각마다 튀어나온 정도 (0~1)와 나머지가 흐려진 정도 (0~1). 고른 조각이 바뀌면 부드럽게 옮겨 간다. */
-        private final float[] pop;
-        private float dim = 0f;
-        private android.animation.ValueAnimator popAnim;
-
-        /** hitTest 결과: 그래프 밖 / 가운데 구멍. 0 이상이면 조각 번호. */
-        private static final int OUTSIDE = -1, CENTER = -2;
-
-        PieChart(Context c, List<Slice> slices, String title) {
-            super(c);
-            this.slices = slices;
-            this.title = title;
-            long t = 0;
-            for (Slice s : slices) t += s.sum;
-            this.total = t;
-            gap.setStyle(Paint.Style.STROKE);
-            gap.setColor(Ui.WHITE);
-            gap.setStrokeWidth(dp(2));
-            hole.setColor(Ui.WHITE);
-            small.setTextAlign(Paint.Align.CENTER);
-            small.setTextSize(sp(Ui.Font.MICRO));
-            small.setColor(Ui.MUTED);
-            big.setTextAlign(Paint.Align.CENTER);
-            big.setTextSize(sp(Ui.Font.SMALL));
-            big.setColor(Ui.TEXT);
-            big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            StringBuilder desc = new StringBuilder(title + " " + Money.won(total) + ": ");
-            for (Slice s : slices) desc.append(s.name).append(' ').append(pct(s.sum)).append("%, ");
-            setContentDescription(desc + "조각을 누르면 크게 보여요");
-            pop = new float[slices.size()];
-            if (total > 0) Ui.growIn(this, p -> {
-                grow = p;
-                invalidate();
-            });
-        }
-
-        /** 크게 보일 조각이 바뀌면 튀어나옴 · 흐려짐을 새 목표로 부드럽게 옮긴다. */
-        private void retarget() {
-            if (popAnim != null) popAnim.cancel();
-            int on = shown();
-            float[] from = pop.clone();
-            float dimFrom = dim, dimTo = on >= 0 ? 1f : 0f;
-            popAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
-            popAnim.setDuration(Ui.Motion.POP);
-            popAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
-            popAnim.addUpdateListener(a -> {
-                float t = (float) a.getAnimatedValue();
-                for (int i = 0; i < pop.length; i++) pop[i] = from[i] + ((i == on ? 1f : 0f) - from[i]) * t;
-                dim = dimFrom + (dimTo - dimFrom) * t;
-                invalidate();
-            });
-            popAnim.start();
-        }
-
-        private float sp(float v) {
-            return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, getResources().getDisplayMetrics());
-        }
-
-        private float dp(float v) {
-            return v * getResources().getDisplayMetrics().density;
-        }
-
-        private int pct(long v) {
-            return total == 0 ? 0 : Math.round(v * 100f / total);
-        }
-
-        @Override
-        protected void onMeasure(int w, int h) {
-            int width = MeasureSpec.getSize(w);
-            setMeasuredDimension(width, Math.min(width, (int) dp(180)));
-        }
-
-        private float radius() {
-            return Math.min(getWidth(), getHeight()) / 2f - dp(10); // 고른 조각이 커질 자리를 남긴다
-        }
-
-        private int hitTest(float x, float y) {
-            float dx = x - getWidth() / 2f, dy = y - getHeight() / 2f;
-            double dist = Math.sqrt(dx * dx + dy * dy);
-            float r = radius();
-            if (dist > r + dp(10)) return OUTSIDE;
-            if (dist < r * 0.58f || total == 0) return CENTER;
-            double deg = (Math.toDegrees(Math.atan2(dy, dx)) + 90 + 360) % 360; // 12시 방향이 0도
-            double start = 0;
-            for (int i = 0; i < slices.size(); i++) {
-                double sweep = 360.0 * slices.get(i).sum / total;
-                if (deg < start + sweep) return i;
-                start += sweep;
-            }
-            return slices.size() - 1;
-        }
-
-        /** 지금 크게 보일 조각: 마우스를 올린 조각, 없으면 누른 조각. */
-        private int shown() {
-            return hovered >= 0 ? hovered : selected;
-        }
-
-        @Override
-        public boolean onHoverEvent(android.view.MotionEvent e) {
-            int h = e.getActionMasked() == android.view.MotionEvent.ACTION_HOVER_EXIT ? -1 : hitTest(e.getX(), e.getY());
-            h = Math.max(-1, h);
-            if (h != hovered) {
-                hovered = h;
-                retarget();
-            }
-            return true;
-        }
-
-        @Override
-        public boolean onTouchEvent(android.view.MotionEvent e) {
-            switch (e.getActionMasked()) {
-                case android.view.MotionEvent.ACTION_DOWN:
-                    return true; // 손을 뗄 때 고른다 (그 사이 스크롤하면 CANCEL로 무시)
-                case android.view.MotionEvent.ACTION_UP: {
-                    int hit = hitTest(e.getX(), e.getY());
-                    if (hit == OUTSIDE) return true;
-                    selected = hit >= 0 && hit != selected ? hit : -1; // 같은 조각 · 가운데를 다시 누르면 풀린다
-                    performClick();
-                    retarget();
-                    return true;
-                }
-            }
-            return super.onTouchEvent(e);
-        }
-
-        @Override
-        public boolean performClick() {
-            return super.performClick();
-        }
-
-        @Override
-        protected void onDraw(Canvas cv) {
-            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = radius();
-            if (total == 0) {
-                fill.setColor(Ui.LINE);
-                fill.setAlpha(255);
-                cv.drawCircle(cx, cy, r, fill);
-            } else {
-                float start = -90, limit = 360f * grow; // 처음엔 limit만큼만 그린다 (한 바퀴 그려지기)
-                for (int i = 0; i < slices.size(); i++) {
-                    Slice s = slices.get(i);
-                    float sweep = 360f * s.sum / total;
-                    float drawn = Math.min(sweep, limit - (start + 90));
-                    if (drawn <= 0) break;
-                    float rr = r + dp(8) * pop[i];
-                    oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
-                    fill.setColor(s.color);
-                    fill.setAlpha(Math.round(255 - 165 * dim * (1f - pop[i]))); // 고른 것 말고는 흐리게 (255 → 90)
-                    cv.drawArc(oval, start, drawn, true, fill);
-                    if (slices.size() > 1) cv.drawArc(oval, start, drawn, true, gap); // 조각 사이 흰 틈
-                    start += sweep;
-                }
-            }
-            cv.drawCircle(cx, cy, r * 0.58f, hole);
-
-            // 가운데 글자: 고른 조각 또는 제목 · 합계
-            String top, mid, bottom;
-            if (shown() >= 0) {
-                Slice s = slices.get(shown());
-                top = s.name;
-                mid = Money.won(s.sum);
-                bottom = pct(s.sum) + "%";
-            } else {
-                top = title;
-                mid = total == 0 ? "없어요" : Money.won(total);
-                bottom = ""; // 사용법은 카드 머리말에 있다 (가운데 구멍이 좁아 한 줄 더 넣으면 넘친다)
-            }
-            float line = sp(16);
-            cv.drawText(top, cx, cy - line + sp(4), small);
-            cv.drawText(mid, cx, cy + sp(5), big);
-            cv.drawText(bottom, cx, cy + line + sp(4), small);
-        }
-    }
-
     // ================================================================== 아낀 돈 (주별)
 
     /** 급여일 기준 주차 수 (보통 4~5). */
@@ -729,20 +536,17 @@ final class ReportViews {
      * NEED(필요해서)는 회고에서 뺀다 (AI가 이미 필요한 결제로 판단한 것이라 가치판단이 아니다).
      */
     enum Value {
-        NEED("필요해서", "떨어졌거나 끼니라서", ""),
-        PEOPLE("사람 때문에", "약속 · 선물", "사람 때문에 쓰는 돈"),
-        MOOD("기분으로", "그냥 · 습관처럼", "기분으로 쓰는 돈"),
-        TALKED("대화 끝에", "쉼표와 이야기하고도 [그래도 살게요]", "대화하고도 사는 것"),
-        OTHER("다른 이유로", "", "");
+        NEED("필요해서", "떨어졌거나 끼니라서"),
+        PEOPLE("사람 때문에", "약속 · 선물"),
+        MOOD("기분으로", "그냥 · 습관처럼"),
+        TALKED("대화 끝에", "쉼표와 이야기하고도 [그래도 살게요]"),
+        OTHER("다른 이유로", "");
 
         final String name, desc;
-        /** "다음 달엔 어떤 결제를 줄이고 싶어요?"의 답 칩. 비어 있으면 칩으로 내지 않는다. */
-        final String nextChip;
 
-        Value(String name, String desc, String nextChip) {
+        Value(String name, String desc) {
             this.name = name;
             this.desc = desc;
-            this.nextChip = nextChip;
         }
 
         static Value of(Record r) {
@@ -887,22 +691,22 @@ final class ReportViews {
     }
 
     /**
-     * 리포트 순서.
-     * 1) 결제 vs 후회 (강조 카드: 비율 · 금액) + 결제 · 후회 원그래프 (누르면 결제 / 후회 자세히 화면)
-     * 2) 다음 달엔 (줄이고 싶은 결제 고르기)
-     * 3) 쉼표로 아낀 돈 (주별 막대 그래프)
-     * 4) 돌아본 기록: 한 줄 요약 + 오른쪽 위 [더보기 ›] → 돌아본 기록 화면
-     * 5) 미리 떼어 둔 돈(고정지출 5항목 · 식비 예산)이 평균과 얼마나 다른지 (가운데가 평균인 막대)
-     * "다음 달엔" · "멈춘 결제" 답은 화면만 (답 저장은 기록 구조 · 후회율 계산과 엮여 차민상과 합의 후 연결).
+     * 리포트 순서 (main 리포트의 원그래프 · 후회 목록 · 줄이고 싶은 결제를 뼈대로, UI 쪽 카드를 사이에 넣었다).
+     * 1) 결제 vs 후회 (강조 카드: 비율 · 금액)
+     * 2) 어디에 많이 썼나요: 원그래프 하나 + 카테고리별 금액 (main). [자세히 ›] → 결제 자세히 화면
+     * 3) 다음 날 후회한 결제: 카테고리 태그 + 결제 줄 (main), 아래에 돌아본 기록 한 줄 요약 → 돌아본 기록 화면
+     * 4) 쉼표로 아낀 돈 (주별 막대 그래프)
+     * 5) 미리 떼어 둔 돈, 평균과 비교: 차이 큰 3개만, 나머지는 접어 둔다
+     * 6) 앞으로 어떤 결제를 줄이고 싶어요? (main, 고르면 Settings.reduceTargets에 저장)
      */
-    static void render(Context c, LinearLayout out, Data d, ZoneId zone, Nav nav) {
+    static void render(Context c, LinearLayout out, Store store, Data d, ZoneId zone, Nav nav) {
         Map<Value, ValueGroup> groups = valueGroups(d);
         Ui.stack(out, regretHero(c, d), Ui.Space.BLOCK);
-        if (!d.spent.isEmpty()) Ui.stack(out, piesCard(c, d, nav), Ui.Space.BLOCK);
-        Ui.stack(out, nextMonthCard(c, d, groups), Ui.Space.BLOCK);
+        Ui.stack(out, spendCard(c, d, nav), Ui.Space.BLOCK);
+        Ui.stack(out, regretCard(c, d, zone, groups, nav), Ui.Space.BLOCK);
         Ui.stack(out, savedCard(c, d, zone), Ui.Space.BLOCK);
-        Ui.stack(out, historyCard(c, d, groups, nav), Ui.Space.BLOCK);
-        Ui.stack(out, setAsideCard(c, d), Ui.Space.LARGE);
+        Ui.stack(out, setAsideCard(c, d), Ui.Space.BLOCK);
+        Ui.stack(out, reduceCard(c, store, d), Ui.Space.LARGE);
     }
 
     private static long sum(List<Record> l) {
@@ -937,49 +741,111 @@ final class ReportViews {
                         Money.won(total - reg) + " · " + (100 - pct) + "%"));
     }
 
-    /** 1) 결제 · 후회 원그래프 두 개 + 색 범례 + [결제 자세히 보기] [후회 자세히 보기]. 그래프 자체는 누르면 조각만 커진다. */
-    private static View piesCard(Context c, Data d, Nav nav) {
-        List<CategorySum> paidCats = categories(d.spent), regCats = categories(d.regretted);
+    /**
+     * 2) 어디에 많이 썼나요 (main 원그래프): 도넛 하나 + "전체" + 카테고리 줄 (점 · 이름 · 비율 · 금액).
+     * 조각은 홈 입구의 작은 원그래프와 같은 묶음(slices)이고, 목록은 카테고리 전부를 많이 쓴 순서로 둔다.
+     * 가운데는 가장 많이 쓴 카테고리. 기타(분류 안 된 계좌 지출)가 가장 크면 카테고리 대신 그달 전체 지출.
+     */
+    private static View spendCard(Context c, Data d, Nav nav) {
+        List<CategorySum> cats = categories(d.spent);
         LinearLayout card = Ui.card(c);
-        card.addView(Ui.cardHeader(c, "무엇에 썼나요", "조각을 누르면 그 카테고리가 크게 보여요. 다시 누르면 돌아가요.", null, null), Ui.fillW());
+        card.addView(Ui.cardHeader(c, "어디에 많이 썼나요", null,
+                cats.isEmpty() ? null : "자세히 ›", v -> nav.openSpend(false, null)), Ui.fillW());
+        if (cats.isEmpty()) {
+            Ui.stack(card, Ui.emptyState(c, Sumsumi.Mood.NORMAL, "이 달 결제가 쌓이면 카테고리별로 보여 드려요."), Ui.Space.ITEM);
+            return card;
+        }
+        long total = sum(d.spent);
+        List<Slice> sl = slices(cats);
+        long[] vals = new long[sl.size()];
+        int[] cols = new int[sl.size()];
+        for (int i = 0; i < sl.size(); i++) {
+            vals[i] = sl.get(i).sum;
+            cols[i] = sl.get(i).color;
+        }
+        CategorySum top = cats.get(0); // 기타는 맨 뒤라, 기타만 있을 때만 기타가 온다
+        CategorySum biggest = top;
+        for (CategorySum g : cats) if (g.sum > biggest.sum) biggest = g;
+        DonutChart chart = biggest.cat == Category.ETC
+                ? new DonutChart(c, vals, cols, d.period + " 지출", null, Money.won(total))
+                : new DonutChart(c, vals, cols, "가장 많이 쓴 곳", top.cat.name, percent(top.sum, total) + "%");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(c, 200), Ui.dp(c, 200));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = Ui.dp(c, Ui.Space.WIDE);
+        card.addView(chart, lp);
 
-        LinearLayout row = Ui.h(c);
-        row.setGravity(Gravity.TOP);
-        row.addView(pieColumn(c, "결제", slices(paidCats)), Ui.weight1());
-        Ui.inlineFill(row, pieColumn(c, "후회", slices(regCats)), Ui.Space.ITEM);
-        Ui.stack(card, row, Ui.Space.BLOCK);
-
-        // 범례: 결제 그래프에 나온 카테고리 (색은 카테고리마다 고정이라 두 그래프에 같이 쓴다)
-        FlowLayout legend = Ui.tagFlow(c);
-        for (Slice s : slices(paidCats)) legend.addView(legendChip(c, s.color, s.name));
-        Ui.stack(card, legend, Ui.Space.BLOCK);
-
-        Ui.stack(card, Ui.buttonPair(c,
-                Ui.button(c, "결제 자세히 보기", false, v -> nav.openSpend(false, null)),
-                Ui.button(c, "후회 자세히 보기", false, v -> nav.openSpend(true, null))), Ui.Space.BLOCK);
+        LinearLayout totalRow = Ui.h(c);
+        totalRow.addView(Ui.text(c, "전체", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR), Ui.weight1());
+        totalRow.addView(Ui.text(c, Money.won(total), Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR));
+        Ui.stack(card, totalRow, Ui.Space.WIDE);
+        Ui.stack(card, Ui.divider(c), Ui.Space.ITEM);
+        // 목록도 원그래프 조각과 같게: 작은 카테고리 여럿은 "그 밖 N곳" 한 줄 (회색 조각과 짝)
+        int rest = cats.size() - sl.size() + 1;
+        for (Slice s : sl) {
+            String name = s.cat != null ? s.name : s.name + " " + rest + "곳";
+            Ui.stack(card, categoryRow(c, s.color, name, percent(s.sum, total) + "%", Money.won(s.sum)), Ui.Space.ROW);
+        }
         return card;
     }
 
-    private static View pieColumn(Context c, String title, List<Slice> slices) {
-        LinearLayout col = Ui.v(c);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextView t = Ui.text(c, title, Ui.Font.LABEL, Ui.TEXT, Ui.BOLD);
-        t.setGravity(Gravity.CENTER);
-        col.addView(t, Ui.fillW());
-        Ui.stack(col, new PieChart(c, slices, title), Ui.Space.ITEM);
-        return col;
+    private static int percent(long part, long total) {
+        return total == 0 ? 0 : Math.round(part * 100f / total);
     }
 
-    /** 범례 한 칸: 색 점 + 이름. */
-    private static View legendChip(Context c, int color, String name) {
-        LinearLayout l = Ui.h(c);
-        l.setGravity(Gravity.CENTER_VERTICAL);
+    /** 점 · 이름 · 회색 비율 · 오른쪽 굵은 금액. 글자는 글자 색, 점만 카테고리 색. */
+    private static LinearLayout categoryRow(Context c, int color, String name, String pct, String amount) {
+        LinearLayout r = Ui.h(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
         View dot = new View(c);
         dot.setBackground(Ui.circle(color));
-        l.addView(dot, Ui.square(c, Ui.Size.LIST_DOT));
-        Ui.inline(l, Ui.text(c, name, Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
-        Ui.pad(l, c, 0, 0, Ui.Space.ITEM, 0);
-        return l;
+        r.addView(dot, Ui.square(c, Ui.Size.LIST_DOT + 2));
+        TextView n = Ui.text(c, name, Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM);
+        LinearLayout.LayoutParams nl = Ui.wrap();
+        nl.leftMargin = Ui.dp(c, Ui.Space.ROW);
+        r.addView(n, nl);
+        TextView p = Ui.text(c, pct, Ui.Font.BODY, Ui.SUBTLE, Ui.REGULAR);
+        LinearLayout.LayoutParams pl = Ui.weight1();
+        pl.leftMargin = Ui.dp(c, Ui.Space.TIGHT);
+        r.addView(p, pl);
+        r.addView(Ui.text(c, amount, Ui.Font.BODY, Ui.TEXT, Ui.BOLD));
+        return r;
+    }
+
+    /**
+     * 3) 다음 날 후회한 결제 (main): 가장 많이 후회한 카테고리 한 문장 · 카테고리 태그 · 결제 줄 (그날 고른 이유).
+     * 아래에 돌아본 기록 한 줄 요약("사람 때문에 쓴 돈엔 만족했고 …") + [더보기 ›] → 돌아본 기록 화면.
+     */
+    private static View regretCard(Context c, Data d, ZoneId zone, Map<Value, ValueGroup> groups, Nav nav) {
+        LinearLayout card = Ui.card(c);
+        card.addView(Ui.cardHeader(c, "다음 날 후회한 결제", null,
+                d.regretted.isEmpty() ? null : "자세히 ›", v -> nav.openSpend(true, null)), Ui.fillW());
+        if (d.regretted.isEmpty()) {
+            Ui.stack(card, Ui.bodySmall(c, "다음 날 '후회돼요'를 누른 결제가 여기 남아요."), Ui.Space.ITEM);
+        } else {
+            List<CategorySum> cats = categories(d.regretted);
+            Ui.stack(card, Ui.wordBreak(Ui.text(c, cats.get(0).cat.name + "에서 후회가 가장 많았어요",
+                    Ui.Font.HEADING, Ui.TEXT, Ui.BOLD)), Ui.Space.ITEM);
+            FlowLayout tags = Ui.tagFlow(c);
+            for (CategorySum g : cats) {
+                tags.addView(Ui.smallTag(c, g.cat.name + " " + g.count + "건 · " + Money.won(g.sum), Ui.Tone.DANGER));
+            }
+            Ui.stack(card, tags, Ui.Space.ITEM);
+            for (Record r : d.regretted) {
+                String sub = date(r, zone) + (r.chip != null && !r.chip.isEmpty() ? " · \"" + r.chip + "\"" : "");
+                View icon = r.app != null ? AppIcons.icon(c, r.app, Ui.Size.APP_ICON) : Category.of(r).icon(c, Ui.Size.APP_ICON);
+                Ui.stack(card, Ui.listRow(c, icon, r.title, sub, Money.won(r.amount), null), Ui.Space.STACK);
+            }
+        }
+
+        LinearLayout history = Ui.tintBox(c, Ui.FILL, Ui.Pad.BOX_H, Ui.Pad.BOX_V);
+        LinearLayout head = Ui.h(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.text(c, "돌아본 기록", Ui.Font.CAPTION, Ui.MUTED, Ui.BOLD), Ui.weight1());
+        head.addView(Ui.textLink(c, "더보기 ›", Ui.GREEN, v -> nav.openHistory()));
+        history.addView(head, Ui.fillW());
+        historySummary(c, history, d, groups);
+        Ui.stack(card, history, Ui.Space.BLOCK);
+        return card;
     }
 
     /** 카테고리별 지출 막대: 이름 · 금액 · 막대(카테고리 색, 가장 큰 카테고리 기준) · 횟수와 비율. focus는 바탕을 깔아 앞세운다. */
@@ -1035,15 +901,6 @@ final class ReportViews {
         Ui.stack(card, Ui.wordBreak(Ui.text(c, insight != null ? insight.replace("\n", " ") : "다음 날 돌아본 답이 모이면 내 기준이 보여요",
                 Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM)), Ui.Space.ITEM);
         Ui.stack(card, Ui.meta(c, "대화한 결제 " + d.talked.size() + "건 · 다음 날 돌아본 답 " + answered + "건"), Ui.Space.LINE);
-    }
-
-    /** 4) 돌아본 기록: 제목 줄 오른쪽 위에 [더보기 ›] (→ 돌아본 기록 화면) + 한 줄 요약. */
-    private static View historyCard(Context c, Data d, Map<Value, ValueGroup> groups, Nav nav) {
-        LinearLayout card = Ui.card(c);
-        card.addView(Ui.cardHeader(c, "돌아본 기록", "결제 다음 날 만족했는지, 후회했는지 답한 걸 모았어요",
-                "더보기 ›", v -> nav.openHistory()), Ui.fillW());
-        historySummary(c, card, d, groups);
-        return card;
     }
 
     // ================================================================== 자세히 화면 (리포트에서 넘어가는 하위 화면)
@@ -1104,16 +961,24 @@ final class ReportViews {
         return (v > 0 ? "+" : v < 0 ? "−" : "") + Money.won(Math.abs(v));
     }
 
-    /** 5) 미리 떼어 둔 돈, 평균과 비교: 항목마다 평균과의 차이 막대 (가운데가 평균). */
+    /** 미리 떼어 둔 돈 카드에 처음부터 펼쳐 둘 항목 수 (평균과 차이가 큰 순). */
+    static final int SET_ASIDE_SHOWN = 3;
+
+    /** 5) 미리 떼어 둔 돈, 평균과 비교: 항목마다 평균과의 차이 막대 (가운데가 평균). 차이 큰 3개만 펼치고 나머지는 접는다. */
     private static View setAsideCard(Context c, Data d) {
         BackendSlots back = BackendSlots.get();
-        List<SetAside> items = setAsides(d, back);
+        List<SetAside> items = new ArrayList<>(setAsides(d, back));
         long total = 0, maxAbs = 1;
         for (SetAside a : items) {
             if (!a.known()) continue;
             total += a.diff();
             maxAbs = Math.max(maxAbs, Math.abs(a.diff()));
         }
+        // 차이가 큰 순, 아직 청구 전인 항목은 맨 뒤
+        Collections.sort(items, (a, b) -> {
+            if (a.known() != b.known()) return a.known() ? -1 : 1;
+            return Long.compare(Math.abs(b.diff()), Math.abs(a.diff()));
+        });
 
         LinearLayout card = Ui.card(c);
         card.addView(Ui.cardHeader(c, "미리 떼어 둔 돈, 평균과 비교", "고정지출과 식비 예산은 최근 3개월 평균만큼 떼어 뒀어요", null, null), Ui.fillW());
@@ -1126,7 +991,10 @@ final class ReportViews {
         legend.addView(Ui.legendRow(c, Ui.GREEN, "평균보다 덜", ""), Ui.weight1());
         Ui.stack(card, legend, Ui.Space.BLOCK);
 
-        for (SetAside a : items) {
+        LinearLayout more = Ui.v(c); // 접어 둔 나머지 항목 + 설명
+        more.setVisibility(View.GONE);
+        for (int i = 0; i < items.size(); i++) {
+            SetAside a = items.get(i);
             LinearLayout row = Ui.v(c);
             LinearLayout line = Ui.h(c);
             line.addView(Ui.text(c, a.name, Ui.Font.LABEL, Ui.TEXT, Ui.MEDIUM), Ui.weight1());
@@ -1138,11 +1006,23 @@ final class ReportViews {
                     ? "오늘까지 평균 속도 " + Money.won(a.expected) + " · 실제 " + Money.won(a.actual) + " (한 달 " + Money.won(a.average) + ")"
                     : "평균 " + Money.won(a.average) + (a.known() ? " · " + d.period + " " + Money.won(a.actual) : "");
             Ui.stack(row, Ui.meta(c, sub), Ui.Space.LINE);
-            Ui.stack(card, row, Ui.Space.BLOCK);
+            Ui.stack(i < SET_ASIDE_SHOWN ? card : more, row, i == SET_ASIDE_SHOWN ? 0 : Ui.Space.BLOCK);
         }
-
-        Ui.stack(card, Ui.micro(c, "식비는 한 달 내내 나가서 오늘까지 평균 속도와 비교해요. 다음 달부터 쿠팡 식료품 실측값으로 보정해요."
+        Ui.stack(more, Ui.micro(c, "식비는 한 달 내내 나가서 오늘까지 평균 속도와 비교해요. 다음 달부터 쿠팡 식료품 실측값으로 보정해요."
                 + (back.fixedDemo ? "\n고정지출의 이번 달 금액은 데모 값이에요 (계좌 연동 전)." : ""), Ui.SUBTLE), Ui.Space.BLOCK);
+        Ui.stack(card, more, Ui.Space.BLOCK);
+
+        int hidden = Math.max(0, items.size() - SET_ASIDE_SHOWN);
+        String fold = hidden > 0 ? "나머지 " + hidden + "개 더 보기" : "자세한 설명 보기";
+        TextView toggle = Ui.textLink(c, fold + " ⌄", Ui.GREEN, null);
+        toggle.setOnClickListener(v -> {
+            boolean open = more.getVisibility() != View.VISIBLE;
+            more.setVisibility(open ? View.VISIBLE : View.GONE);
+            toggle.setText(open ? "접기 ⌃" : fold + " ⌄");
+        });
+        toggle.setGravity(Gravity.CENTER);
+        Ui.pad(toggle, c, 0, Ui.Space.ITEM, 0, 0);
+        Ui.stack(card, toggle, Ui.Space.ITEM);
         return card;
     }
 
@@ -1216,31 +1096,79 @@ final class ReportViews {
         return card;
     }
 
-    /** 5) 다음 달엔: 서비스 색 상자. 이번 달 후회가 남은 가치를 앞에 둔다. 고르면 쉼표의 한마디. */
-    private static View nextMonthCard(Context c, Data d, Map<Value, ValueGroup> groups) {
-        List<String> options = new ArrayList<>();
-        List<Value> bad = pick(groups, false);
-        for (Value v : bad) if (!v.nextChip.isEmpty()) options.add(v.nextChip);
-        if (!options.contains(Value.MOOD.nextChip)) options.add(Value.MOOD.nextChip);
-        options.add(d.lateCount > 0 ? "야식 (" + d.period + " " + d.lateCount + "번)" : "야식");
-        options.add("큰 금액 쇼핑");
-        options.add("지금이 좋아요");
+    static final String LATE_NIGHT = "야식";
+    /** "줄이고 싶은 결제" 카테고리 칩 수 (야식 · 이미 고른 것은 따로 붙는다). */
+    static final int REDUCE_OPTIONS = 5;
 
+    /**
+     * 6) 앞으로 어떤 결제를 줄이고 싶어요? (main): 여러 개 고를 수 있고, 고르면 바로 Settings.reduceTargets에 저장.
+     * 후보는 후회한 카테고리 → 많이 쓴 카테고리 → 야식 순, 이미 고른 것도 빠지지 않게. 고른 것은 보고 있는 달에 쓴 돈과 함께 보여 준다.
+     */
+    private static View reduceCard(Context c, Store store, Data d) {
         LinearLayout box = Ui.tintBox(c, Ui.BRAND_LIGHT, Ui.Pad.CARD, Ui.Pad.CARD);
-        box.addView(Ui.text(c, "다음 달엔", Ui.Font.CAPTION, Ui.GREEN, Ui.BOLD));
+        box.addView(Ui.text(c, "앞으로", Ui.Font.CAPTION, Ui.GREEN, Ui.BOLD));
         Ui.stack(box, Ui.text(c, "어떤 결제를 줄이고 싶어요?", Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
-        if (!bad.isEmpty()) {
-            Ui.stack(box, Ui.text(c, d.period + " 후회가 남은 것부터 보여 드려요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.LINE);
+        if (!d.regretted.isEmpty()) {
+            Ui.stack(box, Ui.text(c, "후회가 남은 것부터 · 여러 개 골라도 돼요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.LINE);
         }
-        TextView reply = Ui.text(c, "", Ui.Font.BODY, Ui.GREEN, Ui.BOLD);
-        reply.setVisibility(View.GONE);
-        Ui.stack(box, choice(c, label -> {
-            reply.setText(label.equals("지금이 좋아요") ? "좋아요. 지금처럼 쓰고, 다음 달에 다시 돌아봐요."
-                    : "좋아요. 다음 달엔 이런 결제 앞에서 쉼표가 한 번 더 물어볼게요.");
-            reply.setVisibility(View.VISIBLE);
-        }, options.toArray(new String[0])), Ui.Space.BLOCK);
-        Ui.stack(box, Ui.wordBreak(reply), Ui.Space.BLOCK);
-        Ui.stack(box, Ui.micro(c, "미리보기예요. 고른 답은 다음 달 대화의 질문 재료로 쓸 예정이에요 (아직 저장 안 됨).", Ui.MUTED), Ui.Space.BLOCK);
+
+        Set<String> options = new LinkedHashSet<>();
+        for (CategorySum g : categories(d.regretted)) if (g.cat != Category.ETC) options.add(g.cat.name);
+        for (CategorySum g : categories(d.spent)) {
+            if (options.size() >= REDUCE_OPTIONS) break; // 많이 쓴 곳은 칩이 넘치지 않게 몇 개만
+            if (g.cat != Category.ETC) options.add(g.cat.name);
+        }
+        options.add(LATE_NIGHT);
+        Set<String> chosen = new LinkedHashSet<>(store.settings().reduceTargetList());
+        options.addAll(chosen);
+
+        LinearLayout summary = Ui.v(c);
+        List<TextView> chips = new ArrayList<>();
+        for (String o : options) {
+            TextView t = Ui.accentChip(c, o, chosen.contains(o), null);
+            t.setOnClickListener(v -> {
+                if (!chosen.remove(o)) chosen.add(o);
+                Ui.setAccentChipSelected(c, t, chosen.contains(o));
+                Settings st = store.settings();
+                st.setReduceTargets(new ArrayList<>(chosen));
+                store.saveSettings(st);
+                fillSummary(c, summary, chosen, d);
+            });
+            chips.add(t);
+        }
+        Ui.stack(box, Ui.chipFlow(c, chips), Ui.Space.BLOCK);
+        fillSummary(c, summary, chosen, d);
+        Ui.stack(box, summary, Ui.Space.BLOCK);
         return box;
+    }
+
+    /** 고른 결제마다 "그달 N원" 한 줄 (다음 달과 비교할 기준). */
+    private static void fillSummary(Context c, LinearLayout summary, Set<String> chosen, Data d) {
+        summary.removeAllViews();
+        if (chosen.isEmpty()) {
+            summary.addView(Ui.text(c, "고르면 " + d.period + "에 쓴 돈을 기준으로 남겨 둘게요.", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR));
+            return;
+        }
+        Map<Category, Long> sums = new EnumMap<>(Category.class);
+        long lateSum = 0;
+        for (Record r : d.spent) {
+            sums.merge(Category.of(r), r.amount, Long::sum);
+            if (r.lateNight && r.app == TargetApp.BAEMIN) lateSum += r.amount;
+        }
+        LinearLayout list = Ui.v(c);
+        list.setBackground(Ui.round(c, Ui.WHITE, Ui.Radius.INPUT));
+        Ui.pad(list, c, Ui.Pad.BOX_H, Ui.Pad.BOX_V);
+        list.addView(Ui.text(c, "줄이기로 한 결제 · " + d.period + "에 쓴 돈", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR));
+        for (String o : chosen) {
+            String right;
+            if (LATE_NIGHT.equals(o)) right = d.lateCount + "번 · " + Money.won(lateSum);
+            else {
+                Category cat = null;
+                for (Category k : Category.values()) if (k.name.equals(o)) cat = k;
+                right = Money.won(cat == null ? 0 : sums.getOrDefault(cat, 0L));
+            }
+            Ui.stack(list, Ui.kv(c, o, right, false), Ui.Space.ITEM);
+        }
+        summary.addView(list, Ui.fillW());
     }
 }
