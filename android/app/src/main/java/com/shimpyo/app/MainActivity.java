@@ -806,8 +806,7 @@ public class MainActivity extends Activity {
     /** 홈 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). (서비스명 글자는 없다) */
     private View homeHeader(long lastSyncTs, long now) {
         LinearLayout top = Ui.h(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(new View(this), Ui.weight1());
+        top.setGravity(Gravity.END | Gravity.CENTER_VERTICAL); // 오른쪽 정렬(빈 가중치 칸을 두지 않는다)
         long mins = lastSyncTs == 0 ? -1 : (now - lastSyncTs) / 60_000;
         String sync = mins < 0 ? "동기화 전" : mins < 1 ? "마지막 동기화 방금 전" : "마지막 동기화 " + (mins < 60 ? mins + "분 전" : (mins / 60) + "시간 전");
         top.addView(Ui.meta(this, sync));
@@ -823,7 +822,7 @@ public class MainActivity extends Activity {
     /** 홈 맨 위 여백(dp): 기본 화면 여백 위에 더한다. */
     private static final int HOME_TOP_GAP = 10;
     /** 홈 카드와 카드 사이 위아래 간격(dp). 다른 화면의 카드 간격(Ui.Space.BLOCK=12)보다 넓다. */
-    private static final int HOME_GAP = 20;
+    private static final int HOME_GAP = 16;
     /** 홈 맨 위 말풍선 속 숨숨이 크기(dp). */
     private static final int HOME_SPEECH_FACE = 60;
     /** 한 화면에 맞추려고 홈 카드 위아래 안쪽 여백을 조금 줄인다(dp). */
