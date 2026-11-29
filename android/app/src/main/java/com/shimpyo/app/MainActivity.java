@@ -764,9 +764,9 @@ public class MainActivity extends Activity {
                     "접근성 설정 열기 ›", v -> openA11ySettings()), 0);
         }
         View tileL = Ui.statTile(this, "남은 여윳돈", Money.won(b.remainingNow), "급여일까지 " + b.daysLeft + "일", true,
-                tileBar(b.remainingNow, b.monthly), remainColor(b.remainingNow), remainTrack(b.remainingNow));
+                tileBar(b.remainingNow, b.monthly), b.remainingNow > 0 ? HOME_BAR_BLUE : Ui.RED, remainTrack(b.remainingNow));
         View tileR = Ui.statTile(this, "식비 예산", Money.won(b.foodRemaining), man(b.foodBudget) + " 원 중 남음", true,
-                tileBar(b.foodRemaining, b.foodBudget), remainColor(b.foodRemaining), remainTrack(b.foodRemaining));
+                tileBar(b.foodRemaining, b.foodBudget), b.foodRemaining > 0 ? HOME_BAR_ORANGE : Ui.RED, remainTrack(b.foodRemaining));
         withIcon(tileL, Ui.iconBadge(this, new Ui.MoneyBagDrawable(), android.graphics.Color.parseColor("#DFECFA"), 32));
         withIcon(tileR, Ui.iconBadge(this, new Ui.RiceBowlDrawable(), android.graphics.Color.parseColor("#FCE8E1"), 32));
         // 홈 카드 모양: 흰 카드는 테두리 없이, 모서리는 덜 둥글게
@@ -913,10 +913,16 @@ public class MainActivity extends Activity {
         t.setMaxLines(1);
         if (android.os.Build.VERSION.SDK_INT >= 26)
             t.setAutoSizeTextTypeUniformWithConfiguration(13, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
-        t.setGravity(Gravity.CENTER); // 글자를 숨숨이와 화살표 사이 가운데에
         if (caption != null) Ui.stack(texts, t, Ui.Space.TEXT);
-        else texts.addView(t, Ui.fillW());
-        texts.setGravity(Gravity.CENTER_HORIZONTAL); // 글자는 숨숨이와 화살표 사이 가운데
+        else {
+            // 글자 상자가 아니라 글자 모양(잉크)이 칸 위아래 가운데에 오도록: 글꼴에서 잰 만큼 위아래로 옮긴다
+            t.setIncludeFontPadding(false);
+            android.graphics.Paint.FontMetrics tfm = t.getPaint().getFontMetrics();
+            android.graphics.Rect tink = new android.graphics.Rect();
+            t.getPaint().getTextBounds(title, 0, title.length(), tink);
+            t.setTranslationY((tfm.descent - tfm.ascent) / 2f - (-tfm.ascent + (tink.top + tink.bottom) / 2f));
+            texts.addView(t);
+        }
         b.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // 화살표 글자: 글꼴 위아래 여백을 빼고 칸 위아래 가운데에
         TextView arrow = Ui.text(this, "→", 26, fg, Ui.BOLD);
@@ -935,6 +941,10 @@ public class MainActivity extends Activity {
         b.setOnClickListener(click);
         return b;
     }
+
+    /** 홈 요약 타일 막대 색: 남은 여윳돈은 파랑, 식비 예산은 주황 (다 쓰면 빨강). */
+    private static final int HOME_BAR_BLUE = android.graphics.Color.parseColor("#2A78D6");
+    private static final int HOME_BAR_ORANGE = android.graphics.Color.parseColor("#EB6834");
 
     /** 홈 카드(오늘 쓸 수 있는 돈 · 요약 타일 · 소비 돌아보기) 모서리. 말풍선만 더 둥글다. */
     private static final int HOME_CARD_RADIUS = 12;
