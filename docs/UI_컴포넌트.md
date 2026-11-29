@@ -337,7 +337,7 @@ main 리포트(원그래프 · 후회한 결제 · 줄이고 싶은 결제)를 �
 | S03 예산 | `onboardingBudgetScreen()` | `amountListCard`, heroCard |
 | S04 홈 | `homeScreen()` | `homeHeader`(해/달 토글 · 톱니바퀴), `todayBudgetCard`, 리포트 입구(`entryBar` → 리포트), 최근 기록(`cardHeader`, 전체 기록 › → 기록), `recentRecordsCard`, `demoCard` |
 | S09 회고 | `showReview()` | `reviewSheetContent` |
-| 전체 기록 (홈 › 전체 기록 ›) | `recordsScreen()` | 오른쪽 위 보기 필터(`RecordFilter`: 전체 · 안 산 결제 · 고민하고 산 결제 · 후회한 결제 · 바로 한 결제 · 식비 지출 · 계좌 내역, 메뉴에 건수), `recordRow` |
+| 전체 기록 (홈 › 전체 기록 ›) | `recordsScreen()` | 오른쪽 위 보기 필터(`RecordFilter`: 전체 · 안 산 결제 · 고민하고 산 결제 · 후회한 결제 · 바로 한 결제 · 식비 지출 · 계좌 내역, 메뉴에 고른 달의 건수), main v0.55의 달 넘기기 `‹ N월 ›`(`addMonthNav`, 열 때마다 이번 달), 바깥 박스 · 채팅 답 줄 없이 `recordRow`만 (회색 줄은 흰 바탕) |
 | S10 리포트 (홈 › 이번 달 쉼표) | `reportScreen()` → `ReportViews.render` | `regretHero`, `spendCard`, `regretCard`(+ 돌아본 기록 한 줄), `savedCard`, `setAsideCard`, `reduceCard` |
 | 리포트 › 결제 · 후회 자세히 | `spendScreen()` → `ReportViews.spendPage` | 합계, `categoryCard`, 결제 목록(`recordRow`) |
 | 리포트 › 돌아본 기록 | `historyScreen()` → `ReportViews.historyPage` | `valuesCard`, `saidCard`, `stoppedCard` |

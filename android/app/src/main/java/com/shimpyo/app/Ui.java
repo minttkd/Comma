@@ -87,7 +87,7 @@ final class Ui {
     static int TODAY_OK_BG;    // 오늘 쓸 수 있는 돈: 여유
     static int TODAY_WARN_BG;  // 주의
     static int TODAY_OVER_BG;  // 초과
-    static int TODAY_WARN_BAR; // 주의일 때 게이지 막대 (신호등 황색)
+    static int TODAY_WARN_FG;  // 주의일 때 큰 금액 글자 · 게이지 막대 (main v0.57: 노란 바탕에 맞춘 진한 호박색)
     static int TODAY_SUB;      // 그 위 작은 글자 (세 바탕 모두 대비 5:1 이상)
     static int REPORT_BG;      // 소비 돌아보기 입구 · 연하늘
     static int REPORT_FG;      // 그 위 글자 (바탕 대비 6:1)
@@ -157,7 +157,7 @@ final class Ui {
         TODAY_OK_BG = c(d, "#D3E5D8", "#24382B");
         TODAY_WARN_BG = c(d, "#F5E2B0", "#45391C");
         TODAY_OVER_BG = c(d, "#F2CFC9", "#4A2B27");
-        TODAY_WARN_BAR = c(d, "#E07800", "#F0A040");
+        TODAY_WARN_FG = c(d, "#8F5B00", "#F0A040");
         TODAY_SUB = c(d, "#4F5651", "#B4BDB7");
         REPORT_BG = c(d, "#D3E4F6", "#1F2E3D");
         REPORT_FG = c(d, "#2D5E91", "#9CC2EA");
@@ -1479,6 +1479,54 @@ final class Ui {
         row.addView(b, p);
         row.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 44f - Size.AVATAR));
         if (faded) row.setAlpha(0.6f);
+        return row;
+    }
+
+    /** 점 세 개가 차례로 진해지는 "입력 중" 표시. */
+    static final class TypingDots extends View {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float r, gap;
+
+        TypingDots(Context c) {
+            super(c);
+            r = dp(c, 4);
+            gap = dp(c, 6);
+            paint.setColor(MUTED);
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            setMeasuredDimension((int) (r * 6 + gap * 2), (int) (r * 2 + dp(getContext(), 4)));
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas cv) {
+            long t = android.os.SystemClock.uptimeMillis();
+            float cy = getHeight() / 2f;
+            for (int i = 0; i < 3; i++) {
+                // 0.9초 주기, 점마다 0.18초씩 늦게 밝아진다
+                float ph = (((t - i * 180L) % 900L) + 900L) % 900L / 900f;
+                float a = 0.3f + 0.7f * (float) Math.max(0, Math.sin(ph * Math.PI * 2));
+                paint.setAlpha((int) (255 * a));
+                cv.drawCircle(r + i * (r * 2 + gap), cy, r, paint);
+            }
+            postInvalidateOnAnimation();
+        }
+    }
+
+    /** 쉼표 얼굴 + "입력 중" 말풍선 (답을 기다리는 동안). bg는 말풍선 바탕. */
+    static LinearLayout typingBubble(Context c, int bg) {
+        LinearLayout row = h(c);
+        row.setGravity(Gravity.TOP);
+        row.addView(avatar(c), square(c, Size.AVATAR));
+        LinearLayout b = h(c);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setBackground(corners(c, bg, Radius.BAR, Radius.CARD, Radius.CARD, Radius.CARD));
+        pad(b, c, Pad.BUBBLE_H, Pad.BUBBLE_AI_V);
+        b.addView(new TypingDots(c));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = dp(c, Space.ITEM);
+        row.addView(b, p);
         return row;
     }
 

@@ -56,6 +56,17 @@ final class OverlayController {
     private final Callbacks cb;
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
+    /** 질문이 쌓여 시트가 커질 때의 최대 높이 = 화면 높이의 이 비율. */
+    static final float SHEET_MAX_RATIO = 0.62f;
+    /** 대화 영역(스크롤). 시트가 최대 높이를 넘을 때만 남는 자리를 채우며 스크롤된다. */
+    private ScrollView convScroll;
+
+    private void setConvFlexible(boolean flexible) {
+        if (convScroll == null) return;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) convScroll.getLayoutParams();
+        lp.height = flexible ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
+        lp.weight = flexible ? 1f : 0f;
+    }
     private LinearLayout sheet;
     private Session session;
     private View toastView;
@@ -104,6 +115,25 @@ final class OverlayController {
     /** 어두운 바탕(Dim) + 아래 시트(Sheet). 결제 화면 위를 덮는다. */
     FrameLayout buildRoot() {
         root = new FrameLayout(ctx) {
+            @Override
+            protected void onMeasure(int wSpec, int hSpec) {
+                // 시트는 내용만큼 자라고, 질문이 쌓여 커져도 화면 높이의 62%까지만. 그 이상이면 대화 영역만 스크롤된다.
+                if (sheet != null && sheet.getLayoutParams() != null) {
+                    ViewGroup.LayoutParams sl = sheet.getLayoutParams();
+                    sl.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    setConvFlexible(false);
+                    super.onMeasure(wSpec, hSpec);
+                    int cap = Math.min((int) (ctx.getResources().getDisplayMetrics().heightPixels * SHEET_MAX_RATIO), MeasureSpec.getSize(hSpec));
+                    if (convScroll != null && sheet.getMeasuredHeight() > cap) {
+                        sl.height = cap;
+                        setConvFlexible(true);
+                        super.onMeasure(wSpec, hSpec);
+                    }
+                    return;
+                }
+                super.onMeasure(wSpec, hSpec);
+            }
+
             @Override
             public boolean dispatchKeyEvent(KeyEvent event) {
                 if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
@@ -277,6 +307,7 @@ final class OverlayController {
         if (s.retryAfterStop && s.answers.isEmpty()) {
             add(Ui.tintNote(ctx, QuestionTemplates.retryLine(s.attempt.app), Ui.Font.SMALL, Ui.BRAND, Ui.Radius.NOTE, Ui.Pad.RETRY_NOTE_H, Ui.Pad.RETRY_NOTE_V), Ui.Space.STACK);
         }
+        convScroll = null;
         if (s.eval.intensity == Intensity.LIGHT) renderLight(s);
         else renderDialogue(s);
     }
@@ -358,9 +389,8 @@ final class OverlayController {
             return;
         }
 
-        // 대화 영역: 내용만큼 늘어나고, 길어지면 화면의 45%까지만 차지하고 스크롤
-        int maxH = (int) (ctx.getResources().getDisplayMetrics().heightPixels * 0.45);
-        Ui.MaxHeightScrollView scroll = new Ui.MaxHeightScrollView(ctx, maxH);
+        // 대화 영역: 고정 높이 시트에서 남는 자리를 채우고, 길어지면 스크롤 (컨트롤은 항상 아래에 붙어 있다)
+        ScrollView scroll = new ScrollView(ctx);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout conv = Ui.v(ctx);
         scroll.addView(conv);
@@ -371,13 +401,17 @@ final class OverlayController {
         }
         Question q = s.current();
         if (q == null || s.loading) {
-            Ui.stack(conv, Ui.text(ctx, "숨숨이가 다음 질문을 고르는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), n > 0 ? Ui.Space.STACK : 0);
+            Ui.stack(conv, Ui.typingBubble(ctx, Ui.WHITE), n > 0 ? Ui.Space.STACK : 0); // 바로 보이지 않고 "입력 중…" 먼저
         } else {
             Ui.stack(conv, aiBubble(q.text, false), n > 0 ? Ui.Space.STACK : 0);
         }
         addContextRow(s);
-        add(scroll, 8);
-        scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = Ui.dp(ctx, 8);
+        sheet.addView(scroll, slp);
+        convScroll = scroll;
+        // 늘 가장 아래(= 방금 온 질문)가 보이게: 배치가 바뀔 때마다 맨 아래로
+        scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scroll.scrollTo(0, Math.max(0, conv.getMeasuredHeight() - (b - t))));
 
         if (q != null && !s.loading) {
             if (q.requireInput) {
@@ -468,7 +502,10 @@ final class OverlayController {
         add(titleRow, sheet.getChildCount() == 0 ? 0 : Ui.Space.STACK);
         // 내 답을 한 줄로 묶고 추천 방향을 이어서 말한다 (결정은 아래 버튼으로 사용자가). 줄은 글자 수에 맞춰 자연스럽게 넘어간다.
         if (s.summaryLoading || s.summaryText == null) {
-            add(Ui.text(ctx, "숨숨이가 지금까지의 답을 정리하는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.STACK);
+            LinearLayout wait = Ui.tintBox(ctx, fieldBg(), 18, 18); // 답을 정리하는 동안: 점 + 한 줄
+            wait.addView(new Ui.TypingDots(ctx));
+            Ui.stack(wait, Ui.text(ctx, "숨숨이가 지금까지의 답을 살펴보고 있어요", Ui.Font.SMALL, Ui.SUBTLE, Ui.REGULAR), Ui.Space.TIGHT);
+            add(wait, Ui.Space.STACK);
         } else {
             LinearLayout sum = Ui.tintBox(ctx, fieldBg(), 18, 18);
             TextView t = Ui.text(ctx, "", Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM); // 질문 화면 말풍선과 같은 글자(15sp · Medium)

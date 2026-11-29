@@ -122,6 +122,8 @@ public class MainActivity extends Activity {
     private boolean reviewDismissed = false;
     /** 리포트에서 보고 있는 급여 주기 (0 이번 달, -1 지난달 …). 입구에서 열 때 기본값으로 맞춘다. */
     private int reportOffset = -1;
+    /** 결제 내역 · 멈춘 결제 목록의 달 (0 = 이번 급여 주기, -1 = 지난달 …). 목록을 열 때마다 이번 달로 시작. */
+    private int listOffset = 0;
 
     /**
      * 상태바·내비게이션바·창 바탕을 앱 바탕색에 맞춘다 (Figma StatusBar: 밝은 바탕 + 어두운 글자).
@@ -240,6 +242,7 @@ public class MainActivity extends Activity {
 
     /** 화면 하나로 이동 (홈 · 기록 · 리포트 · 설정). */
     private void open(int p) {
+        if (p == PAGE_RECORDS && p != page) listOffset = 0; // 결제 내역은 열 때마다 이번 달부터
         page = p;
         refresh();
     }
@@ -939,7 +942,7 @@ public class MainActivity extends Activity {
         Ui.inline(head, signalTag(signal), Ui.Space.ITEM);
         words.addView(head);
         String suffix = b.available >= 0 ? " 남음" : " 넘었어요";
-        Ui.stack(words, Ui.countUp(Ui.text(this, "", Ui.Font.AMOUNT, Ui.TEXT, Ui.BOLD), Math.abs(b.available), v -> Money.won(v) + suffix), Ui.Space.ITEM);
+        Ui.stack(words, Ui.countUp(Ui.text(this, "", Ui.Font.AMOUNT, b.available < 0 ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_FG : Ui.TEXT, Ui.BOLD), Math.abs(b.available), v -> Money.won(v) + suffix), Ui.Space.ITEM);
         Ui.stack(words, Ui.text(this, todayLine(b), Ui.Font.SMALL, signalTone(signal).fg, Ui.MEDIUM), Ui.Space.LINE);
         top.addView(words, Ui.weight1());
         Sumsumi face = new Sumsumi(this, signal == 0 ? Sumsumi.Mood.OKAY : signal == 1 ? Sumsumi.Mood.CURIOUS : Sumsumi.Mood.WORRIED, true).breathing();
@@ -949,7 +952,7 @@ public class MainActivity extends Activity {
         c.addView(top, Ui.fillW());
         float ratio = b.limit == 0 ? 1f : Math.min(1f, (float) b.todaySpent / b.limit);
         // 게이지 색: 초과 → 빨강, 거의 다 씀(주의) → 노랑, 여유 → 먹색
-        int barColor = over ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_BAR : Ui.BRAND;
+        int barColor = over ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_FG : Ui.BRAND;
         Ui.stack(c, Ui.bar(this, ratio, barColor, Ui.WHITE), Ui.Space.ITEM);
         Ui.stack(c, Ui.text(this, "오늘 한도 " + Money.won(b.limit) + " 중 " + Money.won(b.todaySpent) + " 사용",
                 Ui.Font.CAPTION, Ui.TODAY_SUB, Ui.REGULAR), Ui.Space.ITEM);
@@ -1120,42 +1123,74 @@ public class MainActivity extends Activity {
     // ================================================================== 기록 (홈 › 최근 기록 더보기)
 
     private void recordsScreen() {
+        Settings st = store.settings();
+        LocalDate[] cycle = listCycle(st); // main v0.55: 달 별로 보기
         List<Record> all = store.records();
         Collections.sort(all, (x, y) -> Long.compare(y.ts, x.ts));
+        List<Record> month = new ArrayList<>();
+        for (Record r : all) if (inCycle(r, cycle)) month.add(r);
         List<Record> sorted = new ArrayList<>();
-        for (Record r : all) if (recordFilter.matches(r)) sorted.add(r);
+        for (Record r : month) if (recordFilter.matches(r)) sorted.add(r);
 
-        // 오른쪽 위 보기 필터: 누르면 고를 수 있는 기록 종류와 건수가 메뉴로 열린다
+        // 오른쪽 위 보기 필터: 누르면 고를 수 있는 기록 종류와 (고른 달의) 건수가 메뉴로 열린다
         TextView filter = Ui.filterButton(this, recordFilter.label, null);
         filter.setContentDescription("볼 기록 고르기, 지금 " + recordFilter.label);
-        filter.setOnClickListener(v -> showRecordFilterMenu(v, all));
+        filter.setOnClickListener(v -> showRecordFilterMenu(v, month));
         add(Ui.screenHeader(this, "전체 기록", v -> open(PAGE_HOME), filter), 0);
+        addMonthNav(cycle, anyBefore(all, cycle[0]));
 
+        String when = listOffset == 0 ? "이번 달" : cycle[0].getMonthValue() + "월";
         String desc = recordFilter == RecordFilter.ALL
                 ? "쉼표가 본 결제와 계좌 내역이 최근 순으로 있어요. 결제하지 않았는데 기록된 건은 길게 눌러 지울 수 있어요."
-                : recordFilter.label + " " + sorted.size() + "건 · 전체 " + all.size() + "건 중이에요. 오른쪽 위에서 다른 기록을 고를 수 있어요.";
-        add(Ui.bodySmall(this, desc), Ui.Space.TIGHT);
+                : when + " " + recordFilter.label + " " + sorted.size() + "건 · 전체 " + month.size() + "건 중이에요. 오른쪽 위에서 다른 기록을 고를 수 있어요.";
+        add(Ui.bodySmall(this, desc), Ui.Space.BLOCK);
         if (DevTools.on(this)) {
             add(Ui.button(this, "+ 기록 추가 (개발자 모드 · 기록을 누르면 고쳐요)", false, v -> editRecord(DevTools.newRecord(), true)), Ui.Space.BLOCK);
         }
-        LinearLayout list = Ui.outlineCard(this, Ui.Pad.CARD, Ui.Pad.CARD);
-        boolean first = true;
-        for (Record r : sorted) {
-            if (!first) {
-                View d = Ui.divider(this); // 높이 1dp LayoutParams를 그대로 쓴다
-                list.addView(d);
-                Ui.gapTop(d, this, Ui.Space.BLOCK);
-            }
-            Ui.stack(list, recordRow(r, true), first ? 0 : Ui.Space.BLOCK);
-            for (String line : r.qa) {
-                TextView q = Ui.meta(this, line);
-                Ui.pad(q, this, Ui.Pad.QA_INDENT, 0, 0, 0);
-                Ui.stack(list, q, Ui.Space.LINE);
-            }
-            first = false;
+        // main v0.55 · v0.56: 흰 바깥 박스 없이 기록 줄만 쌓고, 채팅 답 줄은 보여 주지 않는다
+        LinearLayout list = Ui.v(this);
+        for (int i = 0; i < sorted.size(); i++) {
+            Record r = sorted.get(i);
+            View rv = recordRow(r, true);
+            if (outcomeTone(r) == Ui.Tone.NEUTRAL) rv.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.NOTE)); // 바탕과 구분되게 흰 줄
+            Ui.stack(list, rv, i == 0 ? 0 : Ui.Space.ITEM);
         }
-        if (sorted.isEmpty()) list.addView(Ui.emptyState(this, Sumsumi.Mood.NORMAL, recordFilter == RecordFilter.ALL ? "아직 기록이 없어요." : "이번엔 " + recordFilter.label + " 기록이 없어요."), Ui.fillW());
-        add(list, Ui.Space.BLOCK);
+        if (sorted.isEmpty()) {
+            String empty = recordFilter == RecordFilter.ALL
+                    ? (listOffset == 0 ? "이번 달엔 아직 기록이 없어요." : when + "엔 기록이 없어요.")
+                    : when + "엔 " + recordFilter.label + " 기록이 없어요.";
+            list.addView(Ui.emptyState(this, Sumsumi.Mood.NORMAL, empty), Ui.fillW());
+        }
+        add(list, Ui.Space.ITEM);
+    }
+
+    /** 목록 화면이 보여 줄 급여 주기 [시작, 끝). 이번 주기보다 미래로는 못 가고, 기록이 없는 먼 과거로는 화살표가 꺼진다. */
+    private LocalDate[] listCycle(Settings st) {
+        if (listOffset > 0) listOffset = 0;
+        return ReportViews.cycleAt(st, LocalDate.now(zone), listOffset);
+    }
+
+    private boolean inCycle(Record r, LocalDate[] cycle) {
+        LocalDate d = java.time.Instant.ofEpochMilli(r.ts).atZone(zone).toLocalDate();
+        return !d.isBefore(cycle[0]) && d.isBefore(cycle[1]);
+    }
+
+    private boolean anyBefore(List<Record> recs, LocalDate day) {
+        for (Record r : recs) if (java.time.Instant.ofEpochMilli(r.ts).atZone(zone).toLocalDate().isBefore(day)) return true;
+        return false;
+    }
+
+    /** 달 넘기기 한 줄: ‹ 10월 ›  + 기간. 소비 돌아보기와 같은 모양. */
+    private void addMonthNav(LocalDate[] cycle, boolean canPrev) {
+        LinearLayout nav = Ui.h(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.addView(monthArrow("‹", canPrev, v -> { listOffset--; refresh(); }), Ui.square(this, Ui.Size.ICON_BUTTON));
+        nav.addView(Ui.text(this, cycle[0].getMonthValue() + "월", Ui.Font.HEADING, Ui.TEXT, Ui.BOLD));
+        nav.addView(monthArrow("›", listOffset < 0, v -> { listOffset++; refresh(); }), Ui.square(this, Ui.Size.ICON_BUTTON));
+        add(nav, Ui.Space.ITEM);
+        java.time.format.DateTimeFormatter md = java.time.format.DateTimeFormatter.ofPattern("M/d");
+        add(Ui.text(this, cycle[0].format(md) + " ~ " + cycle[1].minusDays(1).format(md) + " · 급여일 기준",
+                Ui.Font.CAPTION, Ui.SUBTLE, Ui.REGULAR), Ui.Space.LINE);
     }
 
     /** 보기 필터 메뉴: "멈춘 결제 3건"처럼 종류마다 건수를 붙인다. 고르면 화면을 다시 그린다. */
