@@ -248,6 +248,7 @@ public class MainActivity extends Activity {
     void refresh() {
         content.removeAllViews();
         footer.removeAllViews();
+        Ui.pad(content, this, Ui.Pad.SCREEN_H, Ui.Pad.SCREEN_TOP, Ui.Pad.SCREEN_H, Ui.Pad.SCREEN_BOTTOM);
         hideReview();
         scroll.scrollTo(0, 0);
         int screen = onboardStep != ONBOARD_DONE ? 100 + onboardStep : page;

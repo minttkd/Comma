@@ -551,7 +551,7 @@ public class GuardService extends AccessibilityService implements OverlayControl
         performGlobalAction(GLOBAL_ACTION_BACK);
         Stats st = Stats.of(store.settings(), store.records(), System.currentTimeMillis(), zone);
         String l1 = Money.won(s.attempt.amount) + " 결제를 멈췄어요";
-        String l2 = "정말 잘했어요! 쉼표를 한 번 찍었네요";
+        String l2 = "정말 잘했어요! 후회 안 하실거에요 ㅎㅎ";
         main.postDelayed(() -> overlay.toast(l1, l2), 400);
         store.log("그만둘게요 → 안 샀어요 (" + r.stoppedAt + "번째 질문에서)");
     }

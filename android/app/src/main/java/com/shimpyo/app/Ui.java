@@ -83,7 +83,7 @@ final class Ui {
     static int SAVE_COLOR;     // 남은 여윳돈 (파랑)
     static int FOOD_COLOR;     // 식비 예산 (주황)
     // main에서 온 색: 홈 숨숨이 말풍선 · 오늘 돈 상태 바탕 · 돌아보기 입구
-    static int SPEECH_BG;      // 숨숨이 말풍선 · 눈에 띄는 초록 (먹색 글씨 대비 9:1)
+    static int SPEECH_BG;      // 숨숨이 말풍선 · 흰색
     static int TODAY_OK_BG;    // 오늘 쓸 수 있는 돈: 여유
     static int TODAY_WARN_BG;  // 주의
     static int TODAY_OVER_BG;  // 초과
@@ -153,13 +153,13 @@ final class Ui {
         MOTIF_ALPHA = d ? 60 : 46;
         SAVE_COLOR = c(d, "#2A78D6", "#5A9BEA");
         FOOD_COLOR = c(d, "#EB6834", "#EE8456");
-        SPEECH_BG = c(d, "#9ADBA6", "#2F5A3E");
+        SPEECH_BG = c(d, "#FFFFFF", "#262C28"); // main v0.52: 흰 말풍선 (어두운 화면은 카드 색)
         TODAY_OK_BG = c(d, "#D3E5D8", "#24382B");
         TODAY_WARN_BG = c(d, "#F5E2B0", "#45391C");
         TODAY_OVER_BG = c(d, "#F2CFC9", "#4A2B27");
         TODAY_WARN_BAR = c(d, "#E07800", "#F0A040");
         TODAY_SUB = c(d, "#4F5651", "#B4BDB7");
-        REPORT_BG = c(d, "#E9F1FA", "#1F2E3D");
+        REPORT_BG = c(d, "#D3E4F6", "#1F2E3D");
         REPORT_FG = c(d, "#2D5E91", "#9CC2EA");
         Tone.refresh();
     }
