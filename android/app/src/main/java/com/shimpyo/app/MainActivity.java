@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
     private boolean reviewDismissed = false;
     /** 리포트에서 보고 있는 급여 주기 (0 이번 달, -1 지난달 …). 입구에서 열 때 기본값으로 맞춘다. */
     private int reportOffset = -1;
+    /** 결제 내역 · 멈춘 결제 목록의 달 (0 = 이번 급여 주기, -1 = 지난달 …). 목록을 열 때마다 이번 달로 시작. */
+    private int listOffset = 0;
 
     /** 상태바·내비게이션바·창 바탕을 앱 바탕색에 맞춘다 (Figma StatusBar: 밝은 바탕 + 어두운 글자). */
     static void styleWindow(Activity a) {
@@ -158,6 +160,7 @@ public class MainActivity extends Activity {
 
     /** 화면 하나로 이동 (홈 · 기록 · 리포트 · 설정). */
     private void open(int p) {
+        if ((p == PAGE_RECORDS || p == PAGE_STOPPED) && p != page) listOffset = 0;
         page = p;
         refresh();
     }
@@ -1056,51 +1059,82 @@ public class MainActivity extends Activity {
     // ================================================================== 기록 (홈 › 최근 기록 더보기)
 
     private void recordsScreen() {
+        Settings st = store.settings();
+        LocalDate[] cycle = listCycle(st);
         add(Ui.screenHeader(this, "결제 내역", v -> open(PAGE_HOME)), 0);
+        addMonthNav(cycle, anyBefore(paidOnly(store.records()), cycle[0]));
         add(Ui.bodySmall(this, "길게 누르면 지울 수 있어요 (결제하지 않았는데 기록된 건 등)."), Ui.Space.TIGHT);
-        List<Record> sorted = paidOnly(store.records());
-        LinearLayout list = Ui.outlineCard(this, Ui.Pad.CARD, Ui.Pad.CARD);
-        boolean first = true;
-        for (Record r : sorted) {
-            if (!first) {
-                View d = Ui.divider(this); // 높이 1dp LayoutParams를 그대로 쓴다
-                list.addView(d);
-                Ui.gapTop(d, this, Ui.Space.BLOCK);
-            }
-            Ui.stack(list, recordRow(r, true), first ? 0 : Ui.Space.BLOCK);
+        List<Record> sorted = new ArrayList<>();
+        for (Record r : paidOnly(store.records())) if (inCycle(r, cycle)) sorted.add(r);
+        LinearLayout list = Ui.v(this); // 흰 바깥 박스 없이 기록 줄만 쌓는다
+        for (int i = 0; i < sorted.size(); i++) {
+            Record r = sorted.get(i);
+            View rv = recordRow(r, true);
+            if (outcomeTone(r) == Ui.Tone.NEUTRAL) rv.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.NOTE)); // 바탕과 구분되게 흰 줄
+            Ui.stack(list, rv, i == 0 ? 0 : Ui.Space.BLOCK);
             for (String line : r.qa) {
                 TextView q = Ui.meta(this, line);
                 Ui.pad(q, this, Ui.Pad.QA_INDENT, 0, 0, 0);
                 Ui.stack(list, q, Ui.Space.LINE);
             }
-            first = false;
         }
-        if (sorted.isEmpty()) list.addView(Ui.emptyState(this, "아직 기록이 없어요."));
+        if (sorted.isEmpty()) list.addView(Ui.emptyState(this, listOffset == 0 ? "이번 달엔 아직 기록이 없어요." : cycle[0].getMonthValue() + "월엔 기록이 없어요."));
         add(list, Ui.Space.BLOCK);
+    }
+
+    /** 목록 화면이 보여 줄 급여 주기 [시작, 끝). 이번 주기보다 미래로는 못 가고, 기록이 없는 먼 과거로는 화살표가 꺼진다. */
+    private LocalDate[] listCycle(Settings st) {
+        if (listOffset > 0) listOffset = 0;
+        return ReportViews.cycleAt(st, LocalDate.now(zone), listOffset);
+    }
+
+    private boolean inCycle(Record r, LocalDate[] cycle) {
+        LocalDate d = java.time.Instant.ofEpochMilli(r.ts).atZone(zone).toLocalDate();
+        return !d.isBefore(cycle[0]) && d.isBefore(cycle[1]);
+    }
+
+    private boolean anyBefore(List<Record> recs, LocalDate day) {
+        for (Record r : recs) if (java.time.Instant.ofEpochMilli(r.ts).atZone(zone).toLocalDate().isBefore(day)) return true;
+        return false;
+    }
+
+    /** 달 넘기기 한 줄: ‹ 10월 ›  (이번 달이면 "진행 중") + 기간. 소비 돌아보기와 같은 모양. */
+    private void addMonthNav(LocalDate[] cycle, boolean canPrev) {
+        LinearLayout nav = Ui.h(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.addView(monthArrow("‹", canPrev, v -> { listOffset--; refresh(); }), Ui.square(this, Ui.Size.ICON_BUTTON));
+        nav.addView(Ui.text(this, cycle[0].getMonthValue() + "월", Ui.Font.HEADING, Ui.TEXT, Ui.BOLD));
+        nav.addView(monthArrow("›", listOffset < 0, v -> { listOffset++; refresh(); }), Ui.square(this, Ui.Size.ICON_BUTTON));
+        if (listOffset == 0) Ui.inline(nav, Ui.smallTag(this, "진행 중", Ui.Tone.NEUTRAL), Ui.Space.ITEM);
+        add(nav, Ui.Space.ITEM);
+        java.time.format.DateTimeFormatter md = java.time.format.DateTimeFormatter.ofPattern("M/d");
+        add(Ui.text(this, cycle[0].format(md) + " ~ " + cycle[1].minusDays(1).format(md) + " · 급여일 기준",
+                Ui.Font.CAPTION, Ui.SUBTLE, Ui.REGULAR), Ui.Space.LINE);
     }
 
     // ================================================================== 멈춘 결제 (홈 › 이번 달 멈춘 결제)
 
-    /** 이번 급여일 주기에 멈춘 결제 목록만. 금액 큰 순. */
+    /** 고른 달(급여일 주기)에 멈춘 결제 목록만. 금액 큰 순. */
     private void stoppedScreen() {
         Settings s = store.settings();
-        long now = System.currentTimeMillis();
-        LocalDate[] cycle = BudgetEngine.cycle(s, LocalDate.now(zone));
+        LocalDate[] cycle = listCycle(s);
+        List<Record> all = new ArrayList<>();
+        for (Record r : store.records()) if (r.outcome == Outcome.PREVENTED) all.add(r);
         List<Record> stopped = new ArrayList<>();
         long sum = 0;
-        for (Record r : store.records()) {
-            LocalDate d = java.time.Instant.ofEpochMilli(r.ts).atZone(zone).toLocalDate();
-            if (d.isBefore(cycle[0]) || !d.isBefore(cycle[1])) continue;
-            if (r.outcome != Outcome.PREVENTED) continue;
+        for (Record r : all) {
+            if (!inCycle(r, cycle)) continue;
             stopped.add(r);
             sum += r.amount;
         }
         Collections.sort(stopped, (x, y) -> Long.compare(y.amount, x.amount));
 
         add(Ui.screenHeader(this, "멈춘 결제", v -> open(PAGE_HOME)), 0);
-        add(Ui.text(this, stopped.isEmpty() ? "이번 달엔 아직 멈춘 결제가 없어요"
-                : "이번 달 " + stopped.size() + "번 멈춰서 " + Money.won(sum) + " 아꼈어요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.TIGHT);
-        LinearLayout list = Ui.outlineCard(this, Ui.Pad.CARD, Ui.Pad.CARD);
+        addMonthNav(cycle, anyBefore(all, cycle[0]));
+        String when = listOffset == 0 ? "이번 달" : cycle[0].getMonthValue() + "월";
+        add(Ui.text(this, stopped.isEmpty() ? (listOffset == 0 ? "이번 달엔 아직 멈춘 결제가 없어요" : when + "엔 멈춘 결제가 없어요")
+                : when + " " + stopped.size() + "번 멈춰서 " + Money.won(sum) + " 아꼈어요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.TIGHT);
+        LinearLayout list = Ui.v(this); // 흰 바깥 박스 없이 줄만 쌓는다
         for (int i = 0; i < stopped.size(); i++) {
             Ui.stack(list, stoppedRow(stopped.get(i)), i == 0 ? 0 : Ui.Space.BLOCK);
         }
