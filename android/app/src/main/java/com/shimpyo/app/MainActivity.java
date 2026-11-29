@@ -768,7 +768,7 @@ public class MainActivity extends Activity {
         int reportDefault = ReportViews.defaultOffset(s, recs, LocalDate.now(zone), zone);
         homeGap();
         add(homeEntry(new Sumsumi(this, Sumsumi.Mood.OKAY, true).prop(topCategoryProp(s, recs, reportDefault)), null,
-                reportDefault < 0 ? "지난달 소비 돌아보기" : "이번 달 소비 돌아보기", Ui.REPORT_BG, Ui.REPORT_FG, Ui.REPORT_FG,
+                "지난 달 소비 돌아보기", Ui.REPORT_BG, Ui.REPORT_FG, Ui.REPORT_FG,
                 v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), 0);
         homeGap();
         add(Ui.sectionHeader(this, "결제 내역", "더보기 ›", v -> open(PAGE_RECORDS)), 0);
@@ -851,12 +851,12 @@ public class MainActivity extends Activity {
         LinearLayout texts = Ui.v(this);
         texts.addView(Ui.text(this, "오늘 쓸 수 있는 돈", Ui.Font.SMALL, Ui.TEXT, Ui.BOLD));
         String amount = b.available >= 0 ? Money.won(b.available) + " 남음" : Money.won(-b.available) + " 초과";
-        Ui.stack(texts, Ui.text(this, amount, Ui.Font.AMOUNT, b.available < 0 ? Ui.RED : Ui.TEXT, Ui.BOLD), Ui.Space.LINE);
+        Ui.stack(texts, Ui.text(this, amount, Ui.Font.AMOUNT, b.available < 0 ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_FG : Ui.TEXT, Ui.BOLD), Ui.Space.LINE);
         Ui.inlineFill(head, texts, 0);
         c.addView(head, Ui.fillW());
         float ratio = b.limit == 0 ? 1f : Math.min(1f, (float) b.todaySpent / b.limit);
         // 게이지 색: 초과 → 빨강, 거의 다 씀(주의) → 노랑, 여유 → 먹색
-        int barColor = over ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_BAR : Ui.BRAND;
+        int barColor = over ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_FG : Ui.BRAND;
         Ui.stack(c, Ui.bar(this, ratio, barColor, Ui.WHITE), Ui.Space.ITEM);
         Ui.stack(c, Ui.text(this, "오늘 한도 " + Money.won(b.limit) + " 중 " + Money.won(b.todaySpent) + " 사용",
                 Ui.Font.CAPTION, Ui.TODAY_SUB, Ui.REGULAR), Ui.Space.ITEM);
@@ -1062,7 +1062,7 @@ public class MainActivity extends Activity {
         Settings st = store.settings();
         LocalDate[] cycle = listCycle(st);
         add(Ui.screenHeader(this, "결제 내역", v -> open(PAGE_HOME)), 0);
-        addMonthNav(cycle, anyBefore(paidOnly(store.records()), cycle[0]), false);
+        addMonthNav(cycle, anyBefore(paidOnly(store.records()), cycle[0]));
         List<Record> sorted = new ArrayList<>();
         for (Record r : paidOnly(store.records())) if (inCycle(r, cycle)) sorted.add(r);
         LinearLayout list = Ui.v(this); // 흰 바깥 박스 없이 기록 줄만 쌓는다 (채팅 답변 줄은 보여 주지 않음)
@@ -1092,14 +1092,13 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    /** 달 넘기기 한 줄: ‹ 10월 ›  (이번 달이면 "진행 중") + 기간. 소비 돌아보기와 같은 모양. */
-    private void addMonthNav(LocalDate[] cycle, boolean canPrev, boolean showLive) {
+    /** 달 넘기기 한 줄: ‹ 10월 ›  + 기간. 소비 돌아보기와 같은 모양. */
+    private void addMonthNav(LocalDate[] cycle, boolean canPrev) {
         LinearLayout nav = Ui.h(this);
         nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.addView(monthArrow("‹", canPrev, v -> { listOffset--; refresh(); }), Ui.square(this, Ui.Size.ICON_BUTTON));
         nav.addView(Ui.text(this, cycle[0].getMonthValue() + "월", Ui.Font.HEADING, Ui.TEXT, Ui.BOLD));
         nav.addView(monthArrow("›", listOffset < 0, v -> { listOffset++; refresh(); }), Ui.square(this, Ui.Size.ICON_BUTTON));
-        if (showLive && listOffset == 0) Ui.inline(nav, Ui.smallTag(this, "진행 중", Ui.Tone.NEUTRAL), Ui.Space.ITEM);
         add(nav, Ui.Space.ITEM);
         java.time.format.DateTimeFormatter md = java.time.format.DateTimeFormatter.ofPattern("M/d");
         add(Ui.text(this, cycle[0].format(md) + " ~ " + cycle[1].minusDays(1).format(md) + " · 급여일 기준",
@@ -1124,7 +1123,7 @@ public class MainActivity extends Activity {
         Collections.sort(stopped, (x, y) -> Long.compare(y.amount, x.amount));
 
         add(Ui.screenHeader(this, "멈춘 결제", v -> open(PAGE_HOME)), 0);
-        addMonthNav(cycle, anyBefore(all, cycle[0]), true);
+        addMonthNav(cycle, anyBefore(all, cycle[0]));
         String when = listOffset == 0 ? "이번 달" : cycle[0].getMonthValue() + "월";
         add(Ui.text(this, stopped.isEmpty() ? (listOffset == 0 ? "이번 달엔 아직 멈춘 결제가 없어요" : when + "엔 멈춘 결제가 없어요")
                 : when + " " + stopped.size() + "번 멈춰서 " + Money.won(sum) + " 아꼈어요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.TIGHT);

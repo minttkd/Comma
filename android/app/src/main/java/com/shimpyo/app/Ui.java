@@ -69,7 +69,7 @@ final class Ui {
     static final int TODAY_OK_BG = Color.parseColor("#D3E5D8");   // 여유
     static final int TODAY_WARN_BG = Color.parseColor("#F5E2B0"); // 주의
     static final int TODAY_OVER_BG = Color.parseColor("#F2CFC9"); // 초과
-    static final int TODAY_WARN_BAR = Color.parseColor("#E07800"); // 주의일 때 게이지 막대 (신호등 황색 · 주황 느낌)
+    static final int TODAY_WARN_FG = Color.parseColor("#8F5B00");  // 주의일 때 큰 금액 글자 · 게이지 막대 (노란 바탕에 맞춘 진한 호박색, 초과의 빨강과 같은 방식)
     static final int TODAY_SUB = Color.parseColor("#4F5651");     // 그 위 작은 글자 (세 바탕 모두 대비 5:1 이상)
     static final int REPORT_BG = Color.parseColor("#D3E4F6");  // 홈 "소비 돌아보기" 입구 · 하늘색 (멈춘 결제 연초록과 구분)
     static final int REPORT_FG = Color.parseColor("#2D5E91");  // 그 위 글자 (바탕 대비 5:1)

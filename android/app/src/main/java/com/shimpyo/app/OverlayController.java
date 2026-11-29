@@ -56,6 +56,9 @@ final class OverlayController {
     private final Callbacks cb;
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
+    /** 질문·결정 화면 시트의 높이 = 화면 높이의 이 비율 (단계마다 크기가 바뀌지 않게 고정). */
+    static final float SHEET_HEIGHT_RATIO = 0.62f;
+    private boolean fixedSheet = false;
     private LinearLayout sheet;
     private Session session;
     private View toastView;
@@ -103,6 +106,16 @@ final class OverlayController {
     /** 어두운 바탕(Dim) + 아래 시트(Sheet). 결제 화면 위를 덮는다. */
     FrameLayout buildRoot() {
         root = new FrameLayout(ctx) {
+            @Override
+            protected void onMeasure(int wSpec, int hSpec) {
+                // 질문·결정 화면은 단계가 바뀌어도 시트 높이가 같다 (키보드로 창이 줄면 그만큼만 줄어든다)
+                if (sheet != null && sheet.getLayoutParams() != null) {
+                    int fixed = Math.min((int) (ctx.getResources().getDisplayMetrics().heightPixels * SHEET_HEIGHT_RATIO), MeasureSpec.getSize(hSpec));
+                    sheet.getLayoutParams().height = fixedSheet ? fixed : ViewGroup.LayoutParams.WRAP_CONTENT;
+                }
+                super.onMeasure(wSpec, hSpec);
+            }
+
             @Override
             public boolean dispatchKeyEvent(KeyEvent event) {
                 if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
@@ -275,6 +288,7 @@ final class OverlayController {
         if (s.retryAfterStop && s.answers.isEmpty()) {
             add(Ui.tintNote(ctx, QuestionTemplates.retryLine(s.attempt.app), Ui.Font.SMALL, Ui.BRAND, Ui.Radius.NOTE, Ui.Pad.RETRY_NOTE_H, Ui.Pad.RETRY_NOTE_V), Ui.Space.STACK);
         }
+        fixedSheet = s.eval.intensity != Intensity.LIGHT;
         if (s.eval.intensity == Intensity.LIGHT) renderLight(s);
         else renderDialogue(s);
     }
@@ -356,9 +370,8 @@ final class OverlayController {
             return;
         }
 
-        // 대화 영역: 내용만큼 늘어나고, 길어지면 화면의 45%까지만 차지하고 스크롤
-        int maxH = (int) (ctx.getResources().getDisplayMetrics().heightPixels * 0.45);
-        Ui.MaxHeightScrollView scroll = new Ui.MaxHeightScrollView(ctx, maxH);
+        // 대화 영역: 고정 높이 시트에서 남는 자리를 채우고, 길어지면 스크롤 (컨트롤은 항상 아래에 붙어 있다)
+        ScrollView scroll = new ScrollView(ctx);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout conv = Ui.v(ctx);
         scroll.addView(conv);
@@ -374,8 +387,11 @@ final class OverlayController {
             Ui.stack(conv, aiBubble(q.text, false), n > 0 ? Ui.Space.STACK : 0);
         }
         addContextRow(s);
-        add(scroll, 8);
-        scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        slp.topMargin = Ui.dp(ctx, 8);
+        sheet.addView(scroll, slp);
+        // 늘 가장 아래(= 방금 온 질문)가 보이게: 배치가 바뀔 때마다 맨 아래로
+        scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scroll.scrollTo(0, Math.max(0, conv.getMeasuredHeight() - (b - t))));
 
         if (q != null && !s.loading) {
             if (q.requireInput) {
@@ -484,6 +500,8 @@ final class OverlayController {
             sum.addView(t);
             add(sum, 16);
         }
+        View fill = new View(ctx); // 남는 높이는 여기서 받아, 버튼이 질문 화면처럼 시트 아래에 붙는다
+        sheet.addView(fill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         add(stopButton(s), 18);
         // [그만둘게요]보다 작게 둔다 (CLAUDE.md UI 규칙: 결제로 바로 넘어가는 큰 버튼은 만들지 않는다).
         TextView buy = Ui.linkButton(ctx, s.attempt.app == TargetApp.BAEMIN ? "그래도 시킬게요" : "그래도 살게요", v -> cb.onBuy(s));
