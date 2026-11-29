@@ -63,7 +63,7 @@ final class Ui {
     static final int AMBER = Color.parseColor("#8C6C23");      // status/amber
     static final int AMBER_BG = Color.parseColor("#F7F0DE");   // status/amber-bg
     static final int GREEN = Color.parseColor("#37624C");      // status/green · 서비스 색(쉼표 초록)
-    static final int SPEECH_BG = Color.parseColor("#9ADBA6");   // 홈 숨숨이 말풍선 · 눈에 띄는 초록 (오늘 카드 연초록 D3E5D8과 구분, 먹색 글씨 대비 9:1)
+    static final int SPEECH_BG = Color.WHITE;   // 홈 숨숨이 말풍선 · 흰색
     static final int GREEN_BG = Color.parseColor("#E8EFE9");   // status/green-bg
     // 홈 "오늘 쓸 수 있는 돈" 상태 바탕: 태그 · 기록 줄의 연한 상태색보다 한 단계 진하게 (상태가 멀리서도 보이게)
     static final int TODAY_OK_BG = Color.parseColor("#D3E5D8");   // 여유
@@ -71,8 +71,8 @@ final class Ui {
     static final int TODAY_OVER_BG = Color.parseColor("#F2CFC9"); // 초과
     static final int TODAY_WARN_BAR = Color.parseColor("#E07800"); // 주의일 때 게이지 막대 (신호등 황색 · 주황 느낌)
     static final int TODAY_SUB = Color.parseColor("#4F5651");     // 그 위 작은 글자 (세 바탕 모두 대비 5:1 이상)
-    static final int REPORT_BG = Color.parseColor("#E9F1FA");  // 홈 "소비 돌아보기" 입구 · 연하늘 (멈춘 결제 연초록과 구분)
-    static final int REPORT_FG = Color.parseColor("#2D5E91");  // 그 위 글자 (바탕 대비 6:1)
+    static final int REPORT_BG = Color.parseColor("#D3E4F6");  // 홈 "소비 돌아보기" 입구 · 하늘색 (멈춘 결제 연초록과 구분)
+    static final int REPORT_FG = Color.parseColor("#2D5E91");  // 그 위 글자 (바탕 대비 5:1)
     static final int DIM = Color.argb(140, 0x17, 0x20, 0x1A);  // dim #17201A · 55%
 
     static final int ON_BRAND = WHITE;                         // 먹색(BRAND) 바탕 위 글자
