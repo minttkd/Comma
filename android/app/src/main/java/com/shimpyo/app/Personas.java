@@ -5,7 +5,7 @@ import com.shimpyo.app.core.Settings;
 /**
  * 데모 페르소나: S02에서 고른 은행으로 누구의 계좌인지 정한다.
  *
- * - IBK기업 → 사회초년생 지수 (월급 210만, 고정 95만, 식비 25만 → 여윳돈 90만)
+ * - IBK기업 → 사회초년생 지수 (월급 210만, 고정 92만, 식비 25만 → 여윳돈 93만)
  * - 그 밖의 은행 → 대학생 수민 (용돈 60만 + 알바비 50만, 고정 62.5만, 식비 10만 → 여윳돈 37.5만, Settings 기본값)
  *
  * 실제 오픈뱅킹 연동 전이라 계좌 목록 · 정기 수입 · 예산을 여기서 채운다.
@@ -32,7 +32,6 @@ final class Personas {
         };
         return new String[][]{
                 {"입출금 통장", "****1234", "매달 용돈·알바비가 들어와요"},
-                {"생활비 통장", "****5678", "자동이체 · 카드값"},
         };
     }
 
@@ -56,9 +55,9 @@ final class Personas {
             s.income = 2_100_000;
             s.rent = 650_000;
             s.utilities = 100_000;
-            s.phone = 70_000;
-            s.transport = 80_000;
-            s.subscriptions = 50_000;
+            s.phone = 60_000;
+            s.transport = 70_000;
+            s.subscriptions = 40_000;
             s.martBudget = 150_000;
             s.coupangFoodBudget = 100_000;
         } else {
