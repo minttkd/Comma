@@ -469,8 +469,8 @@ final class OverlayController {
             add(Ui.text(ctx, "숨숨이가 지금까지의 답을 정리하는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.STACK);
         } else {
             LinearLayout sum = Ui.tintBox(ctx, fieldBg(), 18, 18);
-            TextView t = Ui.text(ctx, "", 16, Ui.TEXT, Ui.REGULAR);
-            // 읽기 편하게: 글자 크기 16, 줄 사이 넉넉히, 낱말 가운데서 줄이 안 바뀌게
+            TextView t = Ui.text(ctx, "", Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM); // 질문 화면 말풍선과 같은 글자(15sp · Medium)
+            // 읽기 편하게: 줄 사이 넉넉히, 낱말 가운데서 줄이 안 바뀌게
             t.setLineSpacing(Ui.dp(ctx, 7), 1.0f);
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(Ui.keepAll(s.summaryText));
             if (s.adviceText != null && !s.adviceText.isEmpty()) {

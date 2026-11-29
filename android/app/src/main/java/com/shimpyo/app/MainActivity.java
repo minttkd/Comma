@@ -166,6 +166,7 @@ public class MainActivity extends Activity {
     void refresh() {
         content.removeAllViews();
         footer.removeAllViews();
+        Ui.pad(content, this, Ui.Pad.SCREEN_H, Ui.Pad.SCREEN_TOP, Ui.Pad.SCREEN_H, Ui.Pad.SCREEN_BOTTOM);
         hideReview();
         scroll.scrollTo(0, 0);
         if (onboardStep != ONBOARD_DONE) {
@@ -740,6 +741,7 @@ public class MainActivity extends Activity {
         BudgetEngine.State b = BudgetEngine.compute(s, recs, now, zone);
         Stats st = Stats.of(s, recs, now, zone);
 
+        Ui.pad(content, this, Ui.Pad.SCREEN_H, Ui.Pad.SCREEN_TOP, Ui.Pad.SCREEN_H, HOME_BOTTOM_PAD); // 홈은 아래 여백을 작게
         // 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). 그 아래 "오늘 쓸 수 있는 돈"
         add(homeHeader(s.lastSyncTs, now), HOME_TOP_GAP);
         add(homeSpeech(st), 2);       // 숨숨이가 "이번 달 N번 멈춰서 ○원 아꼈어요!" (상자 없이 말하듯)
@@ -821,6 +823,8 @@ public class MainActivity extends Activity {
 
     /** 홈 맨 위 여백(dp): 기본 화면 여백 위에 더한다. */
     private static final int HOME_TOP_GAP = 10;
+    /** 홈 맨 아래 여백(dp): 시스템 내비게이션 바 영역 위에 더해지는 여백이라 작게 둔다. */
+    private static final int HOME_BOTTOM_PAD = 6;
     /** 홈 카드와 카드 사이 위아래 간격(dp). 다른 화면의 카드 간격(Ui.Space.BLOCK=12)보다 넓다. */
     private static final int HOME_GAP = 16;
     /** 홈 맨 위 말풍선 속 숨숨이 크기(dp). */
