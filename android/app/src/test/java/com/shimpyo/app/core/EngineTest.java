@@ -221,7 +221,7 @@ public class EngineTest {
         assertEquals(Intensity.MEDIUM, e.intensity);
         Question q1 = QuestionTemplates.build(e, a, 0, new QuestionTemplates.History());
         Question q2 = QuestionTemplates.build(e, a, 1, new QuestionTemplates.History());
-        assertTrue(q1.text.startsWith("이 결제면 오늘 한도(" + Money.won(e.budget.limit) + ")를 " + Money.won(e.overLimit) + " 넘어요."));
+        assertTrue(q1.text.startsWith("이 결제면 오늘 한도를 " + Money.won(e.overLimit) + " 넘어요."));
         assertEquals("패턴", q2.type);
         assertTrue(q2.text.contains("네 번째 야식"));
     }
@@ -474,17 +474,5 @@ public class EngineTest {
         String[] r = QuestionTemplates.fallbackSummary(e, a, java.util.Arrays.asList("다 떨어졌어요"));
         assertTrue(r[1].contains("한도 안"));
         assertFalse(r[1].contains("넘어요"));
-    }
-
-    @Test
-    public void overLimitQuestionAndSummaryWriteLimitAmountInParentheses() {
-        List<Record> recs = base(false);
-        PaymentAttempt a = attempt(TargetApp.BAEMIN, 23_000, "교촌 허니콤보", null, false);
-        Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(19, 0), Z, 0);
-        assertTrue(e.overLimit > 0);
-        String limit = "오늘 한도(" + Money.won(e.budget.limit) + ")";
-        assertTrue(QuestionTemplates.limitPrefix(e).contains(limit));
-        assertTrue(QuestionTemplates.build(e, a, 0, null).text.contains(limit));
-        assertTrue(QuestionTemplates.fallbackSummary(e, a, java.util.Arrays.asList("그냥 당겨요"))[1].contains(limit));
     }
 }

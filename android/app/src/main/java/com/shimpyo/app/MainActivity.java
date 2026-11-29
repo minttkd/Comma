@@ -776,7 +776,7 @@ public class MainActivity extends Activity {
         row.addView(new Sumsumi(this, st.prevented == 0 ? Sumsumi.Mood.NORMAL : Sumsumi.Mood.PROUD, true), Ui.square(this, HOME_SPEECH_FACE));
         row.addView(Ui.bubbleTail(this, Ui.WHITE));
         String msg = st.prevented == 0 ? "아직 멈춘 결제가 없어요!"
-                : "이번 달 " + st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요!";
+                : "이번 달 " + st.prevented + "번 멈춰서\n" + Money.won(st.preventedSum) + " 아꼈어요!";
         LinearLayout bubble = Ui.h(this);
         bubble.setGravity(Gravity.CENTER_VERTICAL);
         bubble.setBackground(Ui.round(this, Ui.WHITE, 22));
