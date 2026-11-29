@@ -66,7 +66,7 @@ final class Ui {
     static final int SPEECH_BG = Color.WHITE;   // 홈 숨숨이 말풍선 · 흰색
     static final int GREEN_BG = Color.parseColor("#E8EFE9");   // status/green-bg
     // 홈 "오늘 쓸 수 있는 돈" 상태 바탕: 태그 · 기록 줄의 연한 상태색보다 한 단계 진하게 (상태가 멀리서도 보이게)
-    static final int TODAY_OK_BG = Color.parseColor("#D3E5D8");   // 여유
+    static final int TODAY_OK_BG = Color.parseColor("#E8EFE9");   // 여유
     static final int TODAY_WARN_BG = Color.parseColor("#F5E2B0"); // 주의
     static final int TODAY_OVER_BG = Color.parseColor("#F2CFC9"); // 초과
     static final int TODAY_WARN_FG = Color.parseColor("#8F5B00");  // 주의일 때 큰 금액 글자 · 게이지 막대 (노란 바탕에 맞춘 진한 호박색, 초과의 빨강과 같은 방식)
@@ -168,7 +168,7 @@ final class Ui {
 
         // 카드·상자
         static final int CARD = 16;             // Card
-        static final int TODAY_CARD = 18;       // 홈 "오늘 쓸 수 있는 돈"
+        static final int TODAY_CARD = 20;       // 홈 "오늘 쓸 수 있는 돈"
         static final int TILE_H = 16;           // 홈 요약 타일 좌우
         static final int TILE_V = 14;           // 홈 요약 타일 위아래
         static final int REPORT_TILE = 14;      // 리포트 요약 타일
@@ -632,6 +632,90 @@ final class Ui {
     }
 
     /** 톱니바퀴 모양: 몸통 원 + 이 8개 − 가운데 구멍. 이미지 파일 없이 코드로 그린다. */
+    /** 둥근 사각 배경(tint) 위에 작은 그림을 올린 카드 머리 아이콘. */
+    static View iconBadge(Context c, Drawable icon, int tint, int sizeDp) {
+        ImageView v = new ImageView(c);
+        v.setImageDrawable(icon);
+        v.setBackground(round(c, tint, 8));
+        int p = dp(c, sizeDp * 0.14f);
+        v.setPadding(p, p, p, p);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
+        return v;
+    }
+
+    /** 돈주머니 그림 (남은 여윳돈 카드). */
+    static final class MoneyBagDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        @Override
+        public void draw(Canvas cv) {
+            RectF b = new RectF(getBounds());
+            float w = b.width(), h = b.height(), x = b.left, y = b.top;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.parseColor("#F2B33D"));
+            Path body = new Path();
+            body.addOval(new RectF(x + 0.12f * w, y + 0.36f * h, x + 0.88f * w, y + 0.96f * h), Path.Direction.CW);
+            Path neck = new Path();
+            neck.moveTo(x + 0.34f * w, y + 0.46f * h);
+            neck.lineTo(x + 0.66f * w, y + 0.46f * h);
+            neck.lineTo(x + 0.76f * w, y + 0.10f * h);
+            neck.lineTo(x + 0.24f * w, y + 0.10f * h);
+            neck.close();
+            body.op(neck, Path.Op.UNION);
+            cv.drawPath(body, paint);
+            paint.setColor(Color.parseColor("#C98A1B")); // 묶은 끈
+            cv.drawRoundRect(new RectF(x + 0.30f * w, y + 0.30f * h, x + 0.70f * w, y + 0.40f * h), 0.05f * h, 0.05f * h, paint);
+            paint.setColor(Color.parseColor("#8A5A0E")); // ₩
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(0.40f * h);
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            cv.drawText("\u20A9", x + 0.5f * w, y + 0.69f * h - (fm.ascent + fm.descent) / 2f, paint);
+        }
+
+        @Override public void setAlpha(int a) {}
+        @Override public void setColorFilter(ColorFilter f) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** 밥그릇 그림 (식비 예산 카드). */
+    static final class RiceBowlDrawable extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        @Override
+        public void draw(Canvas cv) {
+            RectF b = new RectF(getBounds());
+            float w = b.width(), h = b.height(), x = b.left, y = b.top;
+            RectF dome = new RectF(x + 0.16f * w, y + 0.14f * h, x + 0.84f * w, y + 0.86f * h);
+            Path rice = new Path();
+            rice.moveTo(x + 0.16f * w, y + 0.50f * h);
+            rice.arcTo(dome, 180f, 180f);
+            rice.close();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            cv.drawPath(rice, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(0.035f * h);
+            paint.setColor(Color.parseColor("#C9D4DA"));
+            cv.drawPath(rice, paint);
+            RectF bowlRect = new RectF(x + 0.08f * w, y + 0.18f * h, x + 0.92f * w, y + 0.90f * h);
+            Path bowl = new Path();
+            bowl.moveTo(x + 0.08f * w, y + 0.54f * h);
+            bowl.arcTo(bowlRect, 180f, -180f);
+            bowl.close();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.parseColor("#7FC1CF"));
+            cv.drawPath(bowl, paint);
+            paint.setColor(Color.parseColor("#5FA3B3")); // 테두리 · 받침
+            cv.drawRoundRect(new RectF(x + 0.06f * w, y + 0.50f * h, x + 0.94f * w, y + 0.58f * h), 0.04f * h, 0.04f * h, paint);
+            cv.drawRoundRect(new RectF(x + 0.34f * w, y + 0.86f * h, x + 0.66f * w, y + 0.96f * h), 0.04f * h, 0.04f * h, paint);
+        }
+
+        @Override public void setAlpha(int a) {}
+        @Override public void setColorFilter(ColorFilter f) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     static final class GearDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 

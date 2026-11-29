@@ -767,16 +767,18 @@ public class MainActivity extends Activity {
                 tileBar(b.remainingNow, b.monthly), remainColor(b.remainingNow), remainTrack(b.remainingNow));
         View tileR = Ui.statTile(this, "식비 예산", Money.won(b.foodRemaining), man(b.foodBudget) + " 원 중 남음", true,
                 tileBar(b.foodRemaining, b.foodBudget), remainColor(b.foodRemaining), remainTrack(b.foodRemaining));
-        // 홈 카드 모양: 숨숨이처럼 둥글게, 흰 카드는 테두리 없이
+        withIcon(tileL, Ui.iconBadge(this, new Ui.MoneyBagDrawable(), android.graphics.Color.parseColor("#DFECFA"), 32));
+        withIcon(tileR, Ui.iconBadge(this, new Ui.RiceBowlDrawable(), android.graphics.Color.parseColor("#FCE8E1"), 32));
+        // 홈 카드 모양: 흰 카드는 테두리 없이, 모서리는 덜 둥글게
         tileL.setBackground(Ui.round(this, Ui.WHITE, HOME_CARD_RADIUS));
         tileR.setBackground(Ui.round(this, Ui.WHITE, HOME_CARD_RADIUS));
         homeGap();
         add(Ui.tilePair(this, tileL, tileR, Ui.Space.BLOCK), 0);
         int reportDefault = ReportViews.defaultOffset(s, recs, LocalDate.now(zone), zone);
         homeGap();
-        content.addView(homeEntry(new Sumsumi(this, Sumsumi.Mood.OKAY, true).prop(topCategoryProp(s, recs, reportDefault)), null,
+        add(homeEntry(new Sumsumi(this, Sumsumi.Mood.OKAY, true).prop(topCategoryProp(s, recs, reportDefault)), null,
                 "지난 달 소비 돌아보기", Ui.REPORT_BG, Ui.REPORT_FG, Ui.REPORT_FG,
-                v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), Ui.wrap()); // 칸 폭도 글자와 → 만큼만
+                v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), 0);
         homeGap();
         add(Ui.sectionHeader(this, "결제 내역", "더보기 ›", v -> open(PAGE_RECORDS)), 0);
         LinearLayout recent = recentRecordsCard(recs);
@@ -805,8 +807,8 @@ public class MainActivity extends Activity {
         LinearLayout bubble = Ui.h(this);
         bubble.setGravity(Gravity.CENTER_VERTICAL);
         bubble.setBackground(Ui.round(this, Ui.SPEECH_BG, 22));
-        Ui.pad(bubble, this, 18, 15, 14, 15);
-        TextView t = Ui.text(this, Ui.keepAll(msg), 17, Ui.TEXT, Ui.REGULAR);
+        Ui.pad(bubble, this, 16, 9, 12, 9);
+        TextView t = Ui.text(this, Ui.keepAll(msg), 15, Ui.TEXT, Ui.REGULAR);
         t.setTypeface(Ui.cuteFont(this));
         Ui.inline(bubble, t, 0);
         Ui.inline(bubble, Ui.text(this, "›", Ui.Font.HEADING, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
@@ -838,10 +840,22 @@ public class MainActivity extends Activity {
     private static final int HOME_BOTTOM_PAD = 6;
     /** 홈 카드와 카드 사이 위아래 간격(dp). 다른 화면의 카드 간격(Ui.Space.BLOCK=12)보다 넓다. */
     private static final int HOME_GAP = 16;
+    /** 요약 타일 맨 윗줄(라벨)을 [그림 · 라벨]로 바꾼다. */
+    private void withIcon(View tileView, View icon) {
+        LinearLayout tile = (LinearLayout) tileView;
+        View label = tile.getChildAt(0);
+        tile.removeViewAt(0);
+        LinearLayout row = Ui.h(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(icon);
+        Ui.inline(row, label, Ui.Space.ITEM);
+        tile.addView(row, 0, Ui.fillW());
+    }
+
     /** 홈 맨 위 말풍선 속 숨숨이 크기(dp). */
-    private static final int HOME_SPEECH_FACE = 74;
+    private static final int HOME_SPEECH_FACE = 60;
     /** 한 화면에 맞추려고 홈 카드 위아래 안쪽 여백을 조금 줄인다(dp). */
-    private static final int HOME_TODAY_PAD_V = 12, HOME_ENTRY_PAD_V = 9, HOME_LIST_PAD_V = 12;
+    private static final int HOME_TODAY_PAD_V = 20, HOME_ENTRY_PAD_V = 9, HOME_LIST_PAD_V = 12;
 
     /**
      * "오늘 쓸 수 있는 돈" 카드: 신호 태그 · 큰 금액 · 진행 막대 · 한도 설명.
@@ -857,7 +871,13 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         int signal = b.signal();
         LinearLayout texts = Ui.v(this);
-        texts.addView(Ui.text(this, "오늘 쓸 수 있는 돈", Ui.Font.SMALL, Ui.TEXT, Ui.BOLD));
+        LinearLayout titleRow = Ui.h(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(Ui.text(this, "오늘 쓸 수 있는 돈", Ui.Font.SMALL, Ui.TODAY_SUB, Ui.REGULAR));
+        // 상황 글씨: 여유 · 주의 · 초과 (초과는 빨강, 주의는 호박색, 여유는 서비스 초록)
+        Ui.inline(titleRow, Ui.text(this, signal == 0 ? "여유" : signal == 1 ? "주의" : "초과", Ui.Font.SMALL,
+                signal == 0 ? Ui.GREEN : signal == 1 ? Ui.TODAY_WARN_FG : Ui.RED, Ui.BOLD), 10);
+        texts.addView(titleRow);
         String amount = b.available >= 0 ? Money.won(b.available) + " 남음" : Money.won(-b.available) + " 초과";
         Ui.stack(texts, Ui.text(this, amount, Ui.Font.AMOUNT, b.available < 0 ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_FG : Ui.TEXT, Ui.BOLD), Ui.Space.LINE);
         Ui.inlineFill(head, texts, 0);
@@ -865,7 +885,7 @@ public class MainActivity extends Activity {
         float ratio = b.limit == 0 ? 1f : Math.min(1f, (float) b.todaySpent / b.limit);
         // 게이지 색: 초과 → 빨강, 거의 다 씀(주의) → 노랑, 여유 → 먹색
         int barColor = over ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_FG : Ui.BRAND;
-        Ui.stack(c, Ui.bar(this, ratio, barColor, Ui.WHITE), Ui.Space.ITEM);
+        Ui.stack(c, Ui.bar(this, ratio, barColor, Ui.WHITE), Ui.Space.BLOCK);
         Ui.stack(c, Ui.text(this, "오늘 한도 " + Money.won(b.limit) + " 중 " + Money.won(b.todaySpent) + " 사용",
                 Ui.Font.CAPTION, Ui.TODAY_SUB, Ui.REGULAR), Ui.Space.ITEM);
         return c;
@@ -875,7 +895,7 @@ public class MainActivity extends Activity {
     private View homeEntry(View lead, String caption, String title, int bg, int fg, int subColor, View.OnClickListener click) {
         LinearLayout b = Ui.h(this);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setBackground(Ui.round(this, bg, HOME_RADIUS));
+        b.setBackground(Ui.round(this, bg, HOME_CARD_RADIUS));
         Ui.pad(b, this, Ui.Pad.BOX_H, HOME_ENTRY_PAD_V);
         LinearLayout.LayoutParams lp = Ui.square(this, Ui.Size.CARD_FACE);
         lp.rightMargin = Ui.dp(this, Ui.Space.ROW);
@@ -893,9 +913,11 @@ public class MainActivity extends Activity {
         t.setMaxLines(1);
         if (android.os.Build.VERSION.SDK_INT >= 26)
             t.setAutoSizeTextTypeUniformWithConfiguration(13, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        t.setGravity(Gravity.CENTER); // 글자를 숨숨이와 화살표 사이 가운데에
         if (caption != null) Ui.stack(texts, t, Ui.Space.TEXT);
-        else texts.addView(t);
-        b.addView(texts, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)); // 폭은 글자와 → 만큼만
+        else texts.addView(t, Ui.fillW());
+        texts.setGravity(Gravity.CENTER_HORIZONTAL); // 글자는 숨숨이와 화살표 사이 가운데
+        b.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // 화살표 글자: 글꼴 위아래 여백을 빼고 칸 위아래 가운데에
         TextView arrow = Ui.text(this, "→", 26, fg, Ui.BOLD);
         arrow.setIncludeFontPadding(false);
@@ -914,9 +936,7 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** 말풍선 · "소비 돌아보기" 칸 모서리: 숨숨이처럼 둥글게. */
-    private static final int HOME_RADIUS = 22;
-    /** 오늘 쓸 수 있는 돈 · 요약 타일 모서리: 덜 둥글게. */
+    /** 홈 카드(오늘 쓸 수 있는 돈 · 요약 타일 · 소비 돌아보기) 모서리. 말풍선만 더 둥글다. */
     private static final int HOME_CARD_RADIUS = 12;
 
     /** 남은 비율 (0~1). 전체가 0이면 0. */
