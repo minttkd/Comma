@@ -951,12 +951,13 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout recentRecordsCard(List<Record> recs) {
-        LinearLayout list = Ui.outlineCard(this, Ui.Pad.CARD, HOME_LIST_PAD_V);
-        list.setBackground(Ui.round(this, Ui.WHITE, HOME_RADIUS));
+        LinearLayout list = Ui.v(this); // 흰 바깥 박스 없이 기록 줄만 쌓는다
         List<Record> sorted = paidOnly(recs);
         Collections.sort(sorted, (x, y) -> Long.compare(y.ts, x.ts));
         for (int i = 0; i < sorted.size() && i < HOME_RECENT_COUNT; i++) {
             View rv = recordRow(sorted.get(i), false);
+            // 바깥 흰 박스가 없으니, 회색 줄은 페이지 바탕과 구분되게 흰색으로 둔다 (초록·노랑 줄은 그대로)
+            if (outcomeTone(sorted.get(i)) == Ui.Tone.NEUTRAL) rv.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.NOTE));
             // 홈은 스크롤이 없으니 제목은 한 줄로 두고, 길면 …로 줄인다 (기록 탭에서는 전체가 보인다)
             View title = ((ViewGroup) ((ViewGroup) rv).getChildAt(1)).getChildAt(0);
             if (title instanceof TextView) {
