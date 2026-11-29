@@ -181,6 +181,13 @@ public final class Store {
         saveRecords();
     }
 
+    /** 기록 전체를 바꾼다 (개발자 모드 › 기록 JSON). */
+    public synchronized void replaceRecords(List<Record> list) {
+        records.clear();
+        records.addAll(list);
+        saveRecords();
+    }
+
     public synchronized void clearRecords() {
         records.clear();
         saveRecords();

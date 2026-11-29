@@ -33,6 +33,13 @@
 | `HERO_BG` / `ON_HERO` / `ON_HERO_SUB` | #37624C / #FFFFFF / #CFE0D5 | #2F4A3A / #E6EBE7 / #A6B6AB | 강조 카드 (heroCard · heroSentence). 어두운 화면은 눈부시지 않게 짙은 초록 |
 | `ON_HERO_BOX` | 흰색 14% | 흰색 14% | 강조 카드 안 상자 |
 | `GUARD_FILL` | status/green 16% | #88C8A3 19% | 결제 버튼 가드 표시 |
+| `SAVE_COLOR` | #2A78D6 | #5A9BEA | 홈 "남은 여윳돈" 타일 고유 색 (막대 · 아이콘 칸). 리포트 배달 음식 파랑과 같은 계열 |
+| `FOOD_COLOR` | #EB6834 | #EE8456 | 홈 "식비 예산" 타일 고유 색. 리포트 외식 주황과 같은 계열 |
+
+**색을 다채롭게 쓰는 규칙**
+- 상태(여유 · 주의 · 초과, 기록 결과)는 지금처럼 초록 · 노랑 · 빨강 · 회색만. 상태 색은 늘리지 않는다.
+- 그 밖의 색은 "무엇인지"를 알려 줄 때만 쓴다: 카테고리(`ReportViews.Category`, 8색 + 기타 회색)와 홈 요약 타일 두 개. 같은 대상은 어느 화면에서나 같은 색이다 (식료품은 홈 기록 줄 🥕 칸도, 리포트 원그래프 조각도 분홍).
+- 진한 색은 막대 · 원그래프 조각 · 이모지처럼 작은 면에만, 넓은 면은 `Ui.tint()`로 옅게 깐다.
 
 **화면 모드 (다크 모드)**
 - 홈 윗줄의 해/달 토글(`Ui.themeToggle`)로 바꾼다. 밝은 화면이면 해, 어두운 화면이면 달 모양이고 누르면 반대로 바뀐다. 보던 화면은 그대로 다시 그린다.
@@ -47,10 +54,10 @@
 | 이름 | 바탕 / 글자 | 쓰는 곳 |
 |---|---|---|
 | `SUCCESS` | GREEN_BG / GREEN | 멈춤, 여유, 필요 판정, 식비 예산 |
-| `WARNING` | AMBER_BG / AMBER | 주의, 숙고 후 결제, 행동 트리거 |
+| `WARNING` | AMBER_BG / AMBER | 주의, 고민하고 샀어요, 행동 트리거 |
 | `DANGER` | RED_BG / RED | 초과, 재무 트리거 |
 | `BRAND` | BRAND_LIGHT / BRAND | 강도 태그, 회고 태그 |
-| `ACCENT` | BRAND_LIGHT / GREEN | 필수 권한, 이유 선택 결제 |
+| `ACCENT` | BRAND_LIGHT / GREEN | 필수 권한, 이유 있어 샀어요 |
 | `NEUTRAL` | FILL / MUTED | 선택 권한, 여윳돈, 기타 결과 |
 | `INVERSE` | BRAND / WHITE | 강한 개입 강도 |
 
@@ -114,7 +121,7 @@
 
 ### `Ui.Size`: 고정 크기 (dp)
 
-`NAV_HEIGHT` 63 · `NAV_INSET` 28 · `NAV_DOT` 6 · `ICON_BUTTON` 24 · `CHECKBOX` 20 · `STEP_DOT` 8 · `STEP_ACTIVE` 24 · `BAR` 8 · `BAR_THIN` 6 · `LIST_DOT` 8 · `LIST_BAR` 4 · `FIELD_WIDTH` 130 · `ROW_LABEL` 48 · `STROKE` 1 · `STROKE_STRONG` 1.5 · `GUARD_STROKE` 3 · `ELEVATION` 6 · `TOAST_OFFSET` 100 · (갤러리 전용) `SWATCH` 32 · `RADIUS_SAMPLE` 48 · `GALLERY_LABEL` 150
+`NAV_HEIGHT` 63 · `NAV_INSET` 28 · `APP_ICON` 40 · `CAT_ICON` 32 · `TILE_ICON` 28 · `DEMO_ICON` 28 · `ENTRY_PIE` 40 · `NAV_DOT` 6 · `ICON_BUTTON` 24 · `CHECKBOX` 20 · `STEP_DOT` 8 · `STEP_ACTIVE` 24 · `BAR` 8 · `BAR_THIN` 6 · `LIST_DOT` 8 · `LIST_BAR` 4 · `FIELD_WIDTH` 130 · `ROW_LABEL` 48 · `STROKE` 1 · `STROKE_STRONG` 1.5 · `GUARD_STROKE` 3 · `ELEVATION` 6 · `TOAST_OFFSET` 100 · (갤러리 전용) `SWATCH` 32 · `RADIUS_SAMPLE` 48 · `GALLERY_LABEL` 150
 
 ## 컴포넌트
 
@@ -179,9 +186,11 @@
 | 함수 | 모양 | 화면 |
 |---|---|---|
 | `kv(c, label, value, total)` | 왼쪽 라벨 · 오른쪽 값 | S03, 리포트, 설정 |
-| `listRow(c, [dotColor,] title, sub, amount, tag)` | (결과 색 점) 제목·부가 / 금액·태그 | 홈 최근 기록, 기록 화면 |
+| `listRow(c, [dotColor 또는 icon,] title, sub, amount, tag)` | (결과 색 점 · 앱 아이콘) 제목·부가 / 금액·태그 | 홈 최근 기록, 기록 화면 |
+| `AppIcons.icon(c, app, Size.APP_ICON)` | 깔린 배민·쿠팡·무신사 앱 아이콘 그대로 (없으면 앱 색 + 첫 글자). 매니페스트 `queries`에 세 패키지를 밝혀야 읽힌다 | 기록 줄 왼쪽 (앱 결제), 데모 결제 줄 |
+| `iconTile(c, glyph, color, size)` · `tint(color)` | color를 옅게(밝게 15% · 어둡게 22%) 깐 둥근 칸 + 이모지. 이모지는 불투명 검정 글자색으로 그려야 흐려지지 않는다 | 계좌 기록 줄(`Category.icon`: 🛵 🍽️ ☕ 🏪 🥕 🧻 👕 🛍️ 💳), 리포트 카테고리 막대, 홈 요약 타일(💰 🍚) |
 | `tintRow(c, row, bg)` | 줄 전체 연한 바탕 | 기록 줄 결과 색 |
-| `statTile(c, label, value, sub, outlined[, ratio, barColor, barTrack])` | 요약 타일 (+ 얇은 진행 막대) | 홈(outlined, 막대) · 리포트 |
+| `statTile(c, [glyph,] label, value, sub, outlined[, ratio, barColor, barTrack])` | 요약 타일 (+ 얇은 진행 막대, + 라벨 옆 아이콘 칸: 칸 색 = 막대 색) | 홈(outlined, 막대, 💰 🍚) · 리포트 |
 | `tilePair(c, left, right, gap)` | 타일 두 개 나란히 | 홈 · 리포트 |
 | `heroCard(c, label, value, sub, large)` | 강조 카드 (서비스 색) | S03 여윳돈 |
 | `alertBox(c, title, desc, action, click)` | 빨간 경고 상자 | 홈 결제 감지 꺼짐 |
@@ -192,7 +201,7 @@
 | `splitBar(c, values[], colors[])` | 나눠진 막대 (값 비율대로 색 이어 붙임) | 리포트 가치별 만족/후회 |
 | `legendRow(c, color, label, value)` | 색 점 · 이름 · 값 | 리포트 |
 | `cardHeader(c, title, desc, link, click)` | 카드 머리말: 굵은 제목 17 · 한 줄 설명 12 · 오른쪽 위 초록 링크(없으면 null). 카드가 무엇을 보여 주고 어디로 갈 수 있는지 알려 준다 | 홈 최근 기록 · 데모, 리포트 카드 전부 |
-| `entryBar(c, label, summary, action, click)` | 얇은 흰 테두리 이동 막대: 왼쪽 라벨(초록) + 한 줄 요약, 오른쪽 초록 알약 버튼 "○○ 보기 →". 바탕은 조용히, 버튼만 진하게 (홈 주인공보다 덜 눈에 띄게). 막대 전체도 눌림 | 홈 › 리포트 입구 |
+| `entryBar(c, [lead,] label, summary, action, click)` | 얇은 흰 테두리 이동 막대: (왼쪽 그림 `Size.ENTRY_PIE`) 라벨(초록) + 요약(그림이 있으면 두 줄까지, 띄어쓰기에서 줄바꿈), 오른쪽 초록 알약 버튼. 홈은 왼쪽에 이번 달 카테고리 작은 원그래프(`ReportViews.miniPie`) + 버튼 "보기 →". 바탕은 조용히, 버튼만 진하게 (홈 주인공보다 덜 눈에 띄게). 막대 전체도 눌림 | 홈 › 리포트 입구 |
 | `heroSentence(c, label, sentence, sub, rows...)` | 강조 카드 + 큰 한 문장 + 아래 줄들(반투명 상자) | 리포트 결제 vs 후회 |
 | `heroRow(c, tag, Tone, name, value)` | 강조 카드 안 한 줄: 태그 · 이름 · 금액 | 리포트 결제 vs 후회 |
 | `quote(c, said, sub)` | 내가 한 말 인용 (왼쪽 초록 선) | 리포트 그때 내가 한 말 |
@@ -218,19 +227,73 @@
 | `plainInput(c, hint, value)` | 테두리 없는 입력칸 |
 | `labeledField(c, label, input)` | 라벨 + 고정 폭 입력칸 |
 
+## 움직임 (`Ui` 끝 "움직임" 절)
+
+짧고 은은하게. ValueAnimator · ObjectAnimator는 휴대폰 "애니메이션 배율"을 따르므로, 개발자 옵션 · 접근성에서 애니메이션을 끄면 바로 끝 상태로 그려진다.
+
+| 부품 | 하는 일 | 쓰는 곳 |
+|---|---|---|
+| `Motion` | 시간 · 크기 값: 누름 90ms · 돌아옴 160ms · 나타남 240ms · 자라기 650ms · 조각 튀어나옴 180ms, 누름 크기 97%, 올라오는 거리 10dp | 아래 전부 |
+| `pressable(v)` | 누르는 동안 97%로 작아졌다 돌아온다 (StateListAnimator) | `button` · `chip` · `filterButton` · `entryBar`, 데모 줄, 리포트 카테고리 줄 |
+| `countUp(t, to, format)` | 금액이 0부터 실제 값까지 올라간다 | 홈 오늘 쓸 수 있는 돈, 리포트 아낀 돈, 자세히 화면 합계 |
+| `growIn(v, onProgress)` | 0 → 1 진행값을 한 번 흘려준다 (그래프가 자라며 그려지게) | `PieChart`(12시부터 한 바퀴) · `WeekBars`(아래에서 위로) · `DiffBar`(가운데에서 양쪽으로) |
+| `growX(fill)` | 막대 채움이 왼쪽부터 차오른다 | `bar()` 전부 |
+| `startWhenShown(v, anim)` | 화면에 실제로 보일 때 시작 (스크롤 아래 그래프는 내려서 보일 때) | 위 셋이 안에서 쓴다 |
+| `nudge(v, delay)` | 한 번만 살짝 커졌다 돌아온다 (눈길을 잠깐) | 홈 "리포트 보기 →", 앱을 연 뒤 첫 홈에서 한 번만 |
+| `enter(v)` | 내용이 살짝 아래에서 올라오며 나타난다 | `MainActivity.refresh()`: 다른 화면으로 바뀔 때만, 해/달 토글로 색이 바뀔 때 |
+
+- 원그래프 조각은 누르면 바로 커지지 않고 180ms 동안 부드럽게 튀어나오고, 나머지는 같이 흐려진다 (`PieChart.retarget`).
+- 해/달 토글은 화면을 통째로 다시 만들지 않고(`recreate` 없이) 그 자리에서 색을 바꿔 다시 그린다 (`MainActivity.switchTheme`).
+
 ## 홈(S04) 색 규칙
 
 | 자리 | 색 | 정하는 곳 (`MainActivity`) |
 |---|---|---|
 | 오늘 쓸 수 있는 돈 | 신호 색 바탕: 여유 연초록 · 주의 연노랑 · 초과 연빨강 | `todayBudgetCard()` |
 | 여유 / 주의 / 초과 태그 | 초록 / 노랑 / 빨강 | `signalTone()` |
-| 남은 여윳돈 · 식비 예산 막대 | 남으면 초록, 다 쓰면 빨강(바탕 연빨강) | `remainColor()` · `remainTrack()` |
-| 기록 태그 · 결과 색 | 줄 바탕(TINT), 태그와 같은 연한 색: 멈춤·식비 예산 연초록, 이유 선택 결제 연한 먹색, 숙고 후 결제 연노랑, 나머지 회색 | `outcomeTone()` · `recordRowView()` |
+| 남은 여윳돈 · 식비 예산 막대 · 아이콘 칸 | 남으면 타일 고유 색(여윳돈 파랑 `SAVE_COLOR` · 식비 주황 `FOOD_COLOR`), 다 쓰면 빨강(바탕 연빨강) | `remainColor()` · `remainTrack()` |
+| 리포트 입구 원그래프 | 이번 달 결제 카테고리 색 (리포트 원그래프와 같은 색 · 순서). 결제가 없으면 회색 고리 | `ReportViews.miniPie()` |
+| 기록 줄 아이콘 | 앱 결제는 앱 아이콘, 계좌 기록은 카테고리 아이콘 칸 (리포트와 같은 색) | `recordRowView()` |
+| 기록 태그 · 결과 색 | 줄 바탕(TINT), 태그와 같은 연한 색: 안 샀어요·식비 지출 연초록, 이유 있어 샀어요 연한 먹색, 고민하고 샀어요 연노랑, 나머지(여윳돈 지출 · 그냥 나갔어요) 회색. 태그 이름은 `Outcome.label`(사용자 말) | `outcomeLabel()` · `outcomeTone()` · `recordRowView()` |
+
+## 숨숨이 (`Sumsumi`, main v0.21에서 가져옴)
+
+쉼표 잎을 단 하얀 찹쌀떡. **한 화면에 하나, 쉼표가 말을 거는 자리에만** 둔다 (장식으로 여러 카드에 흩어 두지 않는다).
+
+| 자리 | 표정 · 소품 | 정하는 곳 |
+|---|---|---|
+| 온보딩 첫 화면 | 웃음(OKAY) 전신 + "안녕하세요, 숨숨이예요" | `onboardingPermissionScreen()` |
+| 홈 오늘 카드 오른쪽 | 여유 OKAY · 주의 CURIOUS · 초과 WORRIED, 금액 아래 한마디(`todayLine`) | `todayBudgetCard()` |
+| 리포트 맨 위 강조 카드 | 후회 없음 PROUD · 후회 50% 이상 WORRIED · 그 밖 OKAY, 가장 많이 쓴 카테고리 소품(`propFor`) | `regretHero()` |
+| 개입 시트 머리줄 / 질문 말풍선 | BREATHE / CURIOUS | `headerRow()` · `Ui.avatar()` |
+| 처리 완료 토스트 | PROUD | `OverlayController.toast()` |
+| 빈 기록 | NORMAL 전신 | `Ui.emptyState()` |
+
+- 크기: `Size.FACE_*` (머리줄 40 · 토스트 36 · 오늘 카드 64 · 리포트 76 · 빈 화면 88 · 온보딩 88).
+- 어두운 화면: 몸통은 그대로 흰 떡, 발 · 그림자 · 잎만 밝게 (`DARK_FEET` · `DARK_LEAF`).
+- `breathing()`: 나타날 때 두 번만 천천히 숨 쉬고 멈춘다 (계속 움직이면 산만하고, uiautomator 같은 도구가 화면을 못 읽는다).
+- 소품: 배달 닭다리 · 옷 선글라스 · 생활용품/쇼핑 택배 상자 · 식료품 당근 · 외식 포크, 나머지 빈손.
+
+### 숨숨이 무늬 (`Motif`)
+
+숨숨이에게서 가져온 조각(머리의 쉼표 잎 · PROUD 반짝 별 · 점 · 숨 방울)을 흩뿌린 카드 배경 그림판(Drawable). 모양은 `Sumsumi.COMMA` · `STAR` 시안 경로를 그대로 써서 캐릭터와 그림체가 같다. 그림 파일 없이 코드로 그린다.
+
+| 자리 | 바탕 / 무늬 색 | 진해지는 쪽 |
+|---|---|---|
+| 홈 오늘 카드 | 신호 바탕 / 신호 글자색 (여유 초록 · 주의 노랑 · 초과 빨강) | 오른쪽 (숨숨이 쪽) |
+| 리포트 맨 위 강조 카드 (`heroSentenceFace`에 얼굴이 있을 때) | `HERO_BG` / 흰색 | 오른쪽 |
+| 온보딩 인사 | `BRAND_LIGHT` / `GREEN` | 왼쪽 |
+| 개입 시트 머리줄 | `BRAND_LIGHT` / `GREEN`, 위 모서리만 둥글게(`topCornersOnly`), 머리줄 높이까지만(`band`) | 왼쪽 |
+| 빈 기록 (`Ui.emptyState`) | 투명 / `GREEN` | 숨숨이 양옆(`AROUND`) |
+
+- **숨숨이 곁에만** 깐다. 숨숨이 없는 카드에는 넣지 않는다.
+- 글자 쪽 절반은 비우고 숨숨이 쪽으로 갈수록 진해진다(`Motif.Side`). 가장 진한 조각도 `Ui.MOTIF_ALPHA`(밝게 18% · 어둡게 24%)라 숫자 · 문장을 가리지 않는다.
+- 자리는 `seed`로 정해져서 다시 그려도 무늬가 움직이지 않는다. 카드마다 seed를 달리 준다.
 
 ## 개입 채팅 (`OverlayController`)
 
 서비스 색이 보이게: 시트 바탕 연초록(`BRAND_LIGHT`), 쉼표 말풍선 · 입력칸 흰색, 내 답 먹색.
-머리줄은 쉼표 얼굴 · "쉼표" · "배민 · 23,000원 결제 전에 잠깐", 진행은 점, X (`headerRow`).
+머리줄은 숨숨이(숨 고르는 얼굴) · "숨숨이" · "배민 · 23,000원 결제 전에 잠깐", 진행은 점, X (`headerRow`). 질문 말풍선 옆 얼굴도 숨숨이(갸웃).
 트리거 · 강도("재정위험 전환점", "보통 ●●○") 같은 시스템 용어는 보이지 않는다.
 UI 갤러리의 "개입 화면 미리보기"에서 바로 눌러 볼 수 있다.
 
@@ -267,7 +330,7 @@ UI 갤러리의 "개입 화면 미리보기"에서 바로 눌러 볼 수 있다.
 | S03 예산 | `onboardingBudgetScreen()` | `amountListCard`, heroCard |
 | S04 홈 | `homeScreen()` | `homeHeader`(해/달 토글 · 톱니바퀴), `todayBudgetCard`, 리포트 입구(`entryBar` → 리포트), 최근 기록(`cardHeader`, 전체 기록 › → 기록), `recentRecordsCard`, `demoCard` |
 | S09 회고 | `showReview()` | `reviewSheetContent` |
-| 전체 기록 (홈 › 전체 기록 ›) | `recordsScreen()` | 오른쪽 위 보기 필터(`RecordFilter`: 전체 · 멈춘 결제 · 대화 후 결제 · 후회한 결제 · 말 안 건 결제 · 식비 예산 · 계좌 내역, 메뉴에 건수), `recordRow` |
+| 전체 기록 (홈 › 전체 기록 ›) | `recordsScreen()` | 오른쪽 위 보기 필터(`RecordFilter`: 전체 · 안 산 결제 · 고민하고 산 결제 · 후회한 결제 · 바로 한 결제 · 식비 지출 · 계좌 내역, 메뉴에 건수), `recordRow` |
 | S10 리포트 (홈 › 이번 달 쉼표) | `reportScreen()` → `ReportViews.render` | `regretHero`, `piesCard`, `nextMonthCard`, `savedCard`, `historyCard`, `setAsideCard` |
 | 리포트 › 결제 · 후회 자세히 | `spendScreen()` → `ReportViews.spendPage` | 합계, `categoryCard`, 결제 목록(`recordRow`) |
 | 리포트 › 돌아본 기록 | `historyScreen()` → `ReportViews.historyPage` | `valuesCard`, `saidCard`, `stoppedCard` |
@@ -276,6 +339,17 @@ UI 갤러리의 "개입 화면 미리보기"에서 바로 눌러 볼 수 있다.
 하단 탭은 없다. 홈이 기본 화면이고 기록 · 리포트 · 설정은 홈에서 들어가는 하위 화면이다 (`open(PAGE_...)`, ← 뒤로나 기기 뒤로가기로 홈). 리포트의 결제 · 후회 자세히(`PAGE_SPEND`)와 돌아본 기록(`PAGE_HISTORY`)은 뒤로 가면 리포트로 돌아간다.
 
 각 화면 메서드는 맨 위에서 데이터(`Store`, `BudgetEngine`, `Stats`, `BackendSlots`)를 한 번 읽고 카드 메서드에 값으로 넘긴다.
+
+## 개발자 모드 (`DevTools`, 설정 › 개발자 모드)
+
+UI를 실험할 때 값과 기록을 마음대로 바꾸는 도구. 켜짐 여부는 `SharedPreferences("ui")`의 `devMode` (Settings JSON 구조는 그대로).
+
+- 켜면 홈 윗줄에 작은 "개발자" 태그 (누르면 설정).
+- **기록 고치기**: 홈 최근 기록 · 전체 기록 · 결제/후회 자세히의 기록 줄을 누르면 편집 화면(`PAGE_DEV_RECORD` → `DevTools.recordEditor`). 제목 · 금액 · 앱 · 결과 · 강도 · 판정 · 식료품 · 고른 이유 · 다음 날 답 · 야식 · 며칠 전/몇 시. [저장] [복제해서 추가] [삭제].
+  식비 · 여윳돈 나눔은 단순하게 다시 계산한다: 돈이 나간 결과면 식료품이면 전부 식비, 아니면 전부 여윳돈 (식비 잔액 초과분 나눔은 하지 않음).
+- **기록 추가**: 전체 기록 화면 [+ 기록 추가].
+- **개발자 값**: 한도 배수 k · 고액 단건 기준 · 고액 배수 · 몰아치기 분/건수 · 오늘을 주기 며칠째로(`cycleStartOverride`) · 지금을 몇 시로(`simulatedHour`).
+- **기록 JSON 한 번에 고치기**: 모든 기록을 JSON으로 보여 주고 [전체 복사] [붙여넣기] [JSON 적용]. 글자가 틀리면 아무것도 바꾸지 않는다 (`Store.replaceRecords`).
 
 ## 데이터가 오는 곳
 

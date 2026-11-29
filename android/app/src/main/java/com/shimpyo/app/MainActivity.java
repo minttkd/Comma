@@ -53,6 +53,8 @@ public class MainActivity extends Activity {
     private static final int PAGE_HOME = 0, PAGE_RECORDS = 1, PAGE_REPORT = 2, PAGE_SETTINGS = 3;
     // 리포트에서 들어가는 하위 화면 (← 뒤로 · 기기 뒤로가기로 리포트)
     private static final int PAGE_HISTORY = 4, PAGE_SPEND = 5;
+    // 개발자 모드: 기록 고치기 화면 (← 뒤로 · 기기 뒤로가기로 들어온 화면)
+    private static final int PAGE_DEV_RECORD = 6;
 
     // 온보딩 단계 (0이면 온보딩이 끝난 상태)
     private static final int ONBOARD_DONE = 0, ONBOARD_PERMISSION = 1, ONBOARD_INCOME = 2, ONBOARD_BUDGET = 3;
@@ -75,16 +77,20 @@ public class MainActivity extends Activity {
     private ReportViews.Category spendFocus = null;
     /** 전체 기록 화면에서 볼 기록 (오른쪽 위 보기 필터). */
     private RecordFilter recordFilter = RecordFilter.ALL;
+    /** 개발자 모드 기록 고치기: 고치는 기록 · 새 기록인지 · 끝나면 돌아갈 화면. */
+    private Record devRecord;
+    private boolean devNew;
+    private int devReturn = PAGE_RECORDS;
     private int onboardStep = ONBOARD_DONE;
 
     /** 전체 기록 보기 필터. 기록 줄의 결과 태그와 같은 기준으로 나눈다. */
     private enum RecordFilter {
         ALL("전체"),
-        STOPPED("멈춘 결제"),
-        TALKED("대화 후 결제"),
+        STOPPED("안 산 결제"),
+        TALKED("고민하고 산 결제"),
         REGRET("후회한 결제"),
-        PASSED("말 안 건 결제"),
-        FOOD("식비 예산"),
+        PASSED("바로 한 결제"),
+        FOOD("식비 지출"),
         BANK("계좌 내역");
 
         final String label;
@@ -135,6 +141,12 @@ public class MainActivity extends Activity {
 
     /** 이 화면을 만들 때 쓴 색 한 벌 (어두운 화면이었는지). 돌아왔을 때 바뀌었으면 다시 만든다. */
     private boolean builtDark;
+    /** 화면 뼈대 (바탕색을 화면 모드에 맞춰 바꾸려고 둔다). */
+    private LinearLayout rootView;
+    /** 마지막으로 그린 화면 (바뀌었을 때만 내용이 올라오며 나타나게). */
+    private int shownScreen = -1;
+    /** "리포트 보기" 버튼을 이번에 앱을 연 뒤 한 번 두근거렸는지 (반복하지 않는다). */
+    private static boolean entryNudged = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -143,6 +155,7 @@ public class MainActivity extends Activity {
         builtDark = Ui.dark;
         if (b != null) { // 화면을 다시 만들어도(회전 등) 보던 화면 그대로
             page = b.getInt("page", PAGE_HOME);
+            if (page == PAGE_DEV_RECORD) page = PAGE_RECORDS; // 고치던 기록은 저장하지 않으므로 기록 화면으로
             spendRegret = b.getBoolean("spendRegret", false);
             String f = b.getString("spendFocus");
             spendFocus = f == null ? null : ReportViews.Category.valueOf(f);
@@ -160,6 +173,7 @@ public class MainActivity extends Activity {
         store = Store.get(this);
         layer = new FrameLayout(this);
         LinearLayout root = Ui.v(this);
+        rootView = root;
         root.setBackgroundColor(Ui.BG);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -209,7 +223,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (onboardStep == ONBOARD_DONE && page != PAGE_HOME) {
-            open(page == PAGE_HISTORY || page == PAGE_SPEND ? PAGE_REPORT : PAGE_HOME);
+            open(page == PAGE_DEV_RECORD ? devReturn : page == PAGE_HISTORY || page == PAGE_SPEND ? PAGE_REPORT : PAGE_HOME);
             return;
         }
         super.onBackPressed();
@@ -227,20 +241,37 @@ public class MainActivity extends Activity {
         footer.removeAllViews();
         hideReview();
         scroll.scrollTo(0, 0);
+        int screen = onboardStep != ONBOARD_DONE ? 100 + onboardStep : page;
         if (onboardStep != ONBOARD_DONE) {
             footer.setVisibility(View.VISIBLE);
             if (onboardStep == ONBOARD_PERMISSION) onboardingPermissionScreen();
             else if (onboardStep == ONBOARD_INCOME) onboardingIncomeScreen();
             else onboardingBudgetScreen();
-            return;
+        } else {
+            footer.setVisibility(View.GONE);
+            if (page == PAGE_HOME) homeScreen();
+            else if (page == PAGE_RECORDS) recordsScreen();
+            else if (page == PAGE_REPORT) reportScreen();
+            else if (page == PAGE_HISTORY) historyScreen();
+            else if (page == PAGE_SPEND) spendScreen();
+            else if (page == PAGE_DEV_RECORD) devRecordScreen();
+            else settingsScreen();
         }
-        footer.setVisibility(View.GONE);
-        if (page == PAGE_HOME) homeScreen();
-        else if (page == PAGE_RECORDS) recordsScreen();
-        else if (page == PAGE_REPORT) reportScreen();
-        else if (page == PAGE_HISTORY) historyScreen();
-        else if (page == PAGE_SPEND) spendScreen();
-        else settingsScreen();
+        // 다른 화면으로 바뀌었을 때만 내용이 살짝 올라오며 나타난다 (같은 화면을 다시 그릴 때는 그대로)
+        if (screen != shownScreen) Ui.enter(content);
+        shownScreen = screen;
+    }
+
+    /** 화면 모드를 바꾼다: 화면을 통째로 다시 만들지 않고 그 자리에서 색만 바꿔 다시 그린다 (깜빡임 없이). */
+    private void switchTheme() {
+        Ui.saveTheme(this, !Ui.dark);
+        Ui.applyTheme(this);
+        builtDark = Ui.dark;
+        styleWindow(this);
+        getWindow().setNavigationBarColor(Ui.BG);
+        rootView.setBackgroundColor(Ui.BG);
+        refresh();
+        Ui.enter(content);
     }
 
     // ================================================================== 공통
@@ -301,9 +332,6 @@ public class MainActivity extends Activity {
         return app == TargetApp.BAEMIN ? "배민" : app.label;
     }
 
-    private static String recordTitle(Record r) {
-        return r.app == null ? r.title : appShort(r.app) + " · " + r.title;
-    }
 
     /** 기록 한 줄 아래 설명: 시각 · 강도 · 야식 · 고른 이유. */
     private String recordSub(Record r) {
@@ -329,8 +357,8 @@ public class MainActivity extends Activity {
     /** 기록 결과 이름 (태그 글자). */
     private static String outcomeLabel(Record r) {
         if (r.outcome == Outcome.PREVENTED || r.outcome == Outcome.REASON_PAY || r.outcome == Outcome.DELIBERATE_PAY) return r.outcome.label;
-        if (isFoodOnly(r)) return "식비 예산";
-        return r.outcome == Outcome.SYNC ? "여윳돈" : r.outcome.label;
+        if (r.outcome == Outcome.EXIT) return r.outcome.label;
+        return isFoodOnly(r) ? "식비 지출" : "여윳돈 지출"; // 바로 결제 · 계좌 내역: 어느 돈에서 나갔는지
     }
 
     /** 기록 결과 색. 태그와 왼쪽 점이 같은 규칙을 쓴다. */
@@ -351,9 +379,14 @@ public class MainActivity extends Activity {
         return Ui.smallTag(this, outcomeLabel(r), outcomeTone(r));
     }
 
-    /** 기록 한 줄의 모양: 결과 색 연한 바탕 + 제목 · 금액 · 태그. */
+    /**
+     * 기록 한 줄의 모양: 결과 색 연한 바탕 + 아이콘 · 제목 · 금액 · 태그. 앱 이름은 아이콘이 보여 주니 제목은 상품명만.
+     * 계좌 기록은 앱이 없으니 카테고리 아이콘 칸 (🥕 식료품 · ☕ 카페 …, 리포트 원그래프와 같은 색).
+     */
     private LinearLayout recordRowView(Record r) {
-        LinearLayout row = Ui.listRow(this, recordTitle(r), recordSub(r), Money.won(r.amount), outcomeTag(r));
+        View icon = r.app != null ? AppIcons.icon(this, r.app, Ui.Size.APP_ICON)
+                : ReportViews.Category.of(r).icon(this, Ui.Size.APP_ICON);
+        LinearLayout row = Ui.listRow(this, icon, r.title, recordSub(r), Money.won(r.amount), outcomeTag(r));
         Ui.tintRow(this, row, outcomeTone(r).bg);
         return row;
     }
@@ -361,6 +394,10 @@ public class MainActivity extends Activity {
     /** 기록 한 줄 (홈 최근 기록 · 기록 탭): 결과 색 · 제목 · 금액 · 태그. deletable이면 길게 눌러 지운다. */
     private View recordRow(Record r, boolean deletable) {
         LinearLayout row = recordRowView(r);
+        if (DevTools.on(this)) { // 개발자 모드: 눌러서 고치기
+            row.setOnClickListener(v -> editRecord(r, false));
+            Ui.pressable(row);
+        }
         if (deletable) {
             row.setOnLongClickListener(v -> {
                 store.deleteRecord(r.id);
@@ -391,7 +428,18 @@ public class MainActivity extends Activity {
     private void onboardingPermissionScreen() {
         boolean on = serviceEnabled();
         add(onboardingTopBar(ONBOARD_PERMISSION), 0);
-        add(Ui.title(this, "결제 직전에\n쉼표 하나 찍어드릴게요"), Ui.Space.ITEM);
+        // 첫 화면에서 숨숨이를 소개해 두면 이후 홈 · 리포트 · 개입 시트에 나와도 낯설지 않다
+        LinearLayout hello = Ui.h(this);
+        hello.setGravity(Gravity.CENTER_VERTICAL);
+        hello.setBackground(new Motif(this, Ui.BRAND_LIGHT, Ui.Radius.BOX, Ui.GREEN, Ui.MOTIF_ALPHA, Motif.Side.LEFT, 3));
+        Ui.pad(hello, this, Ui.Pad.BOX_H, Ui.Pad.BOX_V);
+        hello.addView(new Sumsumi(this, Sumsumi.Mood.OKAY, false).breathing(), Ui.square(this, Ui.Size.FACE_EMPTY));
+        LinearLayout say = Ui.v(this);
+        say.addView(Ui.text(this, "안녕하세요, 숨숨이예요", Ui.Font.LABEL, Ui.GREEN, Ui.BOLD));
+        Ui.stack(say, Ui.text(this, "급하게 결제하려 할 때 옆에서 숨 한 번 고르게 도와드릴게요", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR), Ui.Space.LINE);
+        Ui.inlineFill(hello, say, Ui.Space.BLOCK);
+        add(hello, Ui.Space.ITEM);
+        add(Ui.title(this, "결제 직전에\n쉼표 하나 찍어드릴게요"), Ui.Space.BLOCK);
         add(Ui.bodySmall(this, "이번 달 돈 흐름에 무리가 될 때만 결제 화면 위에서 질문을 건네요. 결정은 언제나 내가 해요."), Ui.Space.STACK);
         add(permissionCard(on), Ui.Space.STACK);
         add(Ui.tintNote(this, "비밀번호·카드번호·메시지는 읽지 않아요. 상품명과 금액만 판단에 써요.",
@@ -540,15 +588,21 @@ public class MainActivity extends Activity {
         }
         add(todayBudgetCard(b), Ui.Space.BLOCK);
         add(Ui.tilePair(this,
-                Ui.statTile(this, "남은 여윳돈", Money.won(b.remainingNow), "급여일까지 " + b.daysLeft + "일", true,
-                        tileBar(b.remainingNow, b.monthly), remainColor(b.remainingNow), remainTrack(b.remainingNow)),
-                Ui.statTile(this, "식비 예산", Money.won(b.foodRemaining), man(b.foodBudget) + " 원 중 남음", true,
-                        tileBar(b.foodRemaining, b.foodBudget), remainColor(b.foodRemaining), remainTrack(b.foodRemaining)),
+                Ui.statTile(this, "💰", "남은 여윳돈", Money.won(b.remainingNow), "급여일까지 " + b.daysLeft + "일", true,
+                        tileBar(b.remainingNow, b.monthly), remainColor(b.remainingNow, Ui.SAVE_COLOR), remainTrack(b.remainingNow)),
+                Ui.statTile(this, "🍚", "식비 예산", Money.won(b.foodRemaining), man(b.foodBudget) + " 원 중 남음", true,
+                        tileBar(b.foodRemaining, b.foodBudget), remainColor(b.foodRemaining, Ui.FOOD_COLOR), remainTrack(b.foodRemaining)),
                 Ui.Space.BLOCK), Ui.Space.BLOCK);
         // 리포트 입구: 얇은 막대로 조용히, 버튼만 진하게 (주인공은 "오늘 쓸 수 있는 돈")
-        add(Ui.entryBar(this, LocalDate.now(zone).getMonthValue() + "월 리포트",
+        // 왼쪽 작은 원그래프: 이번 달 어디에 썼는지 카테고리 색으로 미리 (누르면 리포트에서 크게)
+        LinearLayout entry = Ui.entryBar(this, ReportViews.miniPie(this, s, recs, now, zone), LocalDate.now(zone).getMonthValue() + "월 리포트",
                 st.prevented == 0 ? "어디에 쓰고 무엇을 후회했는지" : st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요",
-                "리포트 보기 →", v -> open(PAGE_REPORT)), Ui.Space.BLOCK);
+                "보기 →", v -> open(PAGE_REPORT)); // 라벨이 "N월 리포트"라 버튼은 짧게 (왼쪽 원그래프 자리)
+        add(entry, Ui.Space.BLOCK);
+        if (!entryNudged) { // 앱을 연 뒤 홈이 처음 뜰 때 한 번만 "리포트 보기"가 살짝 두근 (눈길만 잠깐)
+            entryNudged = true;
+            Ui.nudge(Ui.entryAction(entry), 700);
+        }
         add(Ui.cardHeader(this, "최근 기록", "쉼표가 본 결제와 계좌 내역, 최근 " + HOME_RECENT_COUNT + "건이에요",
                 "전체 기록 ›", v -> { recordFilter = RecordFilter.ALL; open(PAGE_RECORDS); }), Ui.Space.SECTION);
         add(recentRecordsCard(recs), Ui.Space.ITEM);
@@ -563,35 +617,61 @@ public class MainActivity extends Activity {
         top.addView(Ui.title(this, "쉼표"), Ui.weight1());
         long mins = lastSyncTs == 0 ? -1 : (now - lastSyncTs) / 60_000;
         String sync = mins < 0 ? "동기화 전" : mins < 1 ? "마지막 동기화 방금 전" : "마지막 동기화 " + (mins < 60 ? mins + "분 전" : (mins / 60) + "시간 전");
+        if (DevTools.on(this)) { // 개발자 모드가 켜져 있으면 작게 표시 (누르면 설정)
+            TextView dev = Ui.smallTag(this, "개발자", Ui.Tone.WARNING);
+            dev.setOnClickListener(v -> open(PAGE_SETTINGS));
+            LinearLayout.LayoutParams lp = Ui.wrap();
+            lp.rightMargin = Ui.dp(this, Ui.Space.ITEM);
+            top.addView(dev, lp);
+        }
         top.addView(Ui.meta(this, sync));
-        // 화면 모드 토글: 어두운 화면이면 달, 밝은 화면이면 해. 누르면 반대로 바꾸고 다시 만든다 (보던 화면은 유지)
-        Ui.inline(top, Ui.themeToggle(this, v -> {
-            Ui.saveTheme(this, !Ui.dark);
-            recreate();
-        }), Ui.Space.LINE, Ui.Size.ICON_BUTTON + 2 * Ui.Pad.ICON);
+        // 화면 모드 토글: 어두운 화면이면 달, 밝은 화면이면 해. 누르면 반대로 바꿔 그 자리에서 다시 그린다
+        Ui.inline(top, Ui.themeToggle(this, v -> switchTheme()), Ui.Space.LINE, Ui.Size.ICON_BUTTON + 2 * Ui.Pad.ICON);
         Ui.inline(top, Ui.settingsButton(this, v -> open(PAGE_SETTINGS)), 0, Ui.Size.ICON_BUTTON + 2 * Ui.Pad.ICON);
         return top;
     }
 
     /**
-     * "오늘 쓸 수 있는 돈" 카드: 신호 태그 · 큰 금액 · 진행 막대 · 한도 설명.
-     * 바탕은 신호에 따라 연초록 / 연노랑 / 연빨강.
+     * "오늘 쓸 수 있는 돈" 카드: 신호 태그 · 큰 금액 · 오른쪽 숨숨이 · 진행 막대 · 한도 설명.
+     * 바탕은 신호에 따라 연초록 / 연노랑 / 연빨강, 숨숨이 표정도 신호를 따른다 (여유 웃음 · 주의 갸웃 · 초과 걱정).
      */
     private View todayBudgetCard(BudgetEngine.State b) {
-        boolean over = b.todaySpent > b.limit;
+        boolean over = b.todaySpent > b.limit || b.remainingNow < 0; // 여윳돈을 넘으면 오늘 한도가 0이어도 막대를 빨갛게
+        int signal = b.signal();
 
-        LinearLayout c = Ui.tintBox(this, signalTone(b.signal()).bg, Ui.Pad.TODAY_CARD, Ui.Pad.TODAY_CARD);
+        LinearLayout c = Ui.tintBox(this, signalTone(signal).bg, Ui.Pad.TODAY_CARD, Ui.Pad.TODAY_CARD);
+        // 숨숨이 무늬: 신호 색 잎 · 별 · 점을 숨숨이 쪽(오른쪽)에만, 금액 쪽은 비운다
+        c.setBackground(new Motif(this, signalTone(signal).bg, Ui.Radius.BOX, signalTone(signal).fg, Ui.MOTIF_ALPHA, Motif.Side.RIGHT, 7));
+        LinearLayout top = Ui.h(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout words = Ui.v(this);
         LinearLayout head = Ui.h(this);
-        head.addView(Ui.text(this, "오늘 쓸 수 있는 돈", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR), Ui.weight1());
-        head.addView(signalTag(b.signal()));
-        c.addView(head, Ui.fillW());
-        String amount = b.available >= 0 ? Money.won(b.available) + " 남음" : Money.won(-b.available) + " 넘었어요";
-        Ui.stack(c, Ui.text(this, amount, Ui.Font.AMOUNT, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.text(this, "오늘 쓸 수 있는 돈", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR));
+        Ui.inline(head, signalTag(signal), Ui.Space.ITEM);
+        words.addView(head);
+        String suffix = b.available >= 0 ? " 남음" : " 넘었어요";
+        Ui.stack(words, Ui.countUp(Ui.text(this, "", Ui.Font.AMOUNT, Ui.TEXT, Ui.BOLD), Math.abs(b.available), v -> Money.won(v) + suffix), Ui.Space.ITEM);
+        Ui.stack(words, Ui.text(this, todayLine(b), Ui.Font.SMALL, signalTone(signal).fg, Ui.MEDIUM), Ui.Space.LINE);
+        top.addView(words, Ui.weight1());
+        Sumsumi face = new Sumsumi(this, signal == 0 ? Sumsumi.Mood.OKAY : signal == 1 ? Sumsumi.Mood.CURIOUS : Sumsumi.Mood.WORRIED, true).breathing();
+        LinearLayout.LayoutParams flp = Ui.square(this, Ui.Size.FACE_TODAY);
+        flp.leftMargin = Ui.dp(this, Ui.Space.ITEM);
+        top.addView(face, flp);
+        c.addView(top, Ui.fillW());
         float ratio = b.limit == 0 ? 1f : Math.min(1f, (float) b.todaySpent / b.limit);
         Ui.stack(c, Ui.bar(this, ratio, over ? Ui.RED : Ui.BRAND, Ui.WHITE), Ui.Space.ITEM);
         Ui.stack(c, Ui.text(this, "오늘 한도 " + Money.won(b.limit) + " 중 " + Money.won(b.todaySpent) + " 사용 · 주기 " + b.dayIndex + "일째",
                 Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR), Ui.Space.ITEM);
         return c;
+    }
+
+    /** 숨숨이 한마디: 오늘 돈 상태를 사람 말로 (숫자 판단은 BudgetEngine 그대로, 말투만). */
+    private static String todayLine(BudgetEngine.State b) {
+        if (b.remainingNow < 0) return "이번 달 여윳돈을 넘었어요. 오늘은 쉬어 가요";
+        if (b.todaySpent > b.limit) return "오늘은 여기까지 쉬어 가요";
+        if (b.signal() == 1) return "조금만 천천히 써 볼까요?";
+        return b.todaySpent == 0 ? "오늘은 아직 여유로워요" : "오늘 흐름 좋아요";
     }
 
     /** 남은 비율 (0~1). 전체가 0이면 0. */
@@ -604,9 +684,9 @@ public class MainActivity extends Activity {
         return remainRatio(remaining, total);
     }
 
-    /** 요약 타일 막대 색: 남아 있으면 초록, 다 쓰면 빨강. */
-    private static int remainColor(long remaining) {
-        return remaining > 0 ? Ui.GREEN : Ui.RED;
+    /** 요약 타일 막대 · 아이콘 칸 색: 남아 있으면 타일 고유 색 (여윳돈 파랑 · 식비 주황), 다 쓰면 빨강. */
+    private static int remainColor(long remaining, int color) {
+        return remaining > 0 ? color : Ui.RED;
     }
 
     /** 요약 타일 막대 바탕: 평소 회색, 다 쓰면 연빨강 (빈 막대여도 다 쓴 게 보이게). */
@@ -631,7 +711,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < sorted.size() && i < HOME_RECENT_COUNT; i++) {
             Ui.stack(list, recordRow(sorted.get(i), false), i == 0 ? 0 : Ui.Space.BLOCK);
         }
-        if (sorted.isEmpty()) list.addView(Ui.bodySmall(this, "아직 기록이 없어요. 아래 데모 결제로 체험해 보세요."));
+        if (sorted.isEmpty()) list.addView(Ui.emptyState(this, Sumsumi.Mood.NORMAL, "아직 기록이 없어요.\n아래 데모 결제로 체험해 보세요."), Ui.fillW());
         return list;
     }
 
@@ -645,10 +725,16 @@ public class MainActivity extends Activity {
             final int idx = i;
             DemoCheckoutActivity.Preset p = DemoCheckoutActivity.PRESETS[i];
             LinearLayout r = Ui.h(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
             Ui.pad(r, this, 0, Ui.Pad.LIST_ROW_V);
-            r.addView(Ui.text(this, p.label, Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM), Ui.weight1());
+            LinearLayout.LayoutParams ilp = Ui.square(this, Ui.Size.DEMO_ICON);
+            ilp.rightMargin = Ui.dp(this, Ui.Space.ROW);
+            r.addView(AppIcons.icon(this, p.app, Ui.Size.DEMO_ICON), ilp);
+            String name = p.label.contains(" · ") ? p.label.substring(p.label.indexOf(" · ") + 3) : p.label; // 앱 이름은 아이콘이 보여 준다
+            r.addView(Ui.text(this, name, Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM), Ui.weight1());
             r.addView(Ui.text(this, Money.won(p.amount) + " › " + p.expect, Ui.Font.CAPTION, Ui.BRAND, Ui.MEDIUM));
             r.setOnClickListener(v -> startActivity(new Intent(this, DemoCheckoutActivity.class).putExtra(DemoCheckoutActivity.EXTRA_PRESET, idx)));
+            Ui.pressable(r);
             Ui.stack(c, r, i == 0 ? Ui.Space.TEXT : 0);
         }
         TextView more = Ui.linkButton(this, showAllDemos ? "접기" : "다른 시나리오 " + (all - DEMO_PREVIEW_COUNT) + "개 더 보기", v -> {
@@ -747,6 +833,9 @@ public class MainActivity extends Activity {
                 ? "쉼표가 본 결제와 계좌 내역이 최근 순으로 있어요. 결제하지 않았는데 기록된 건은 길게 눌러 지울 수 있어요."
                 : recordFilter.label + " " + sorted.size() + "건 · 전체 " + all.size() + "건 중이에요. 오른쪽 위에서 다른 기록을 고를 수 있어요.";
         add(Ui.bodySmall(this, desc), Ui.Space.TIGHT);
+        if (DevTools.on(this)) {
+            add(Ui.button(this, "+ 기록 추가 (개발자 모드 · 기록을 누르면 고쳐요)", false, v -> editRecord(DevTools.newRecord(), true)), Ui.Space.BLOCK);
+        }
         LinearLayout list = Ui.outlineCard(this, Ui.Pad.CARD, Ui.Pad.CARD);
         boolean first = true;
         for (Record r : sorted) {
@@ -763,7 +852,7 @@ public class MainActivity extends Activity {
             }
             first = false;
         }
-        if (sorted.isEmpty()) list.addView(Ui.bodySmall(this, recordFilter == RecordFilter.ALL ? "아직 기록이 없어요." : "이번엔 " + recordFilter.label + " 기록이 없어요."));
+        if (sorted.isEmpty()) list.addView(Ui.emptyState(this, Sumsumi.Mood.NORMAL, recordFilter == RecordFilter.ALL ? "아직 기록이 없어요." : "이번엔 " + recordFilter.label + " 기록이 없어요."), Ui.fillW());
         add(list, Ui.Space.BLOCK);
     }
 
@@ -832,10 +921,43 @@ public class MainActivity extends Activity {
 
     // ================================================================== 설정 · 테스트 도구 (홈 › 톱니바퀴)
 
+    /** 기록 고치기 화면을 연다 (개발자 모드). 끝나면 지금 화면으로 돌아온다. */
+    private void editRecord(Record r, boolean isNew) {
+        devRecord = r;
+        devNew = isNew;
+        devReturn = page == PAGE_DEV_RECORD ? devReturn : page;
+        open(PAGE_DEV_RECORD);
+    }
+
+    private void devRecordScreen() {
+        add(Ui.screenHeader(this, devNew ? "새 기록" : "기록 고치기", v -> open(devReturn)), 0);
+        if (devRecord == null) devRecord = DevTools.newRecord();
+        DevTools.recordEditor(this, content, store, devRecord, devNew, zone, () -> open(devReturn));
+    }
+
+    /** 설정 › 개발자 모드: 켜고 끄기. 켜져 있으면 개발자 값 · 기록 JSON 카드도. */
+    private void devModeCard() {
+        boolean on = DevTools.on(this);
+        LinearLayout c = Ui.card(this);
+        c.addView(Ui.cardHeader(this, "개발자 모드", on
+                ? "켜짐 · 기록 줄을 누르면 고칠 수 있고, 전체 기록에 [+ 기록 추가]가 생겨요. 아래에서 값과 기록 JSON도 바꿀 수 있어요."
+                : "UI를 실험할 때 켜요. 기록을 눌러 고치고, 트리거 수치 · 주기 며칠째 · 지금 몇 시를 바로 바꿀 수 있어요.", null, null), Ui.fillW());
+        Ui.stack(c, DevTools.choice(this, new String[]{"꺼짐", "켜짐"}, on ? 1 : 0, i -> {
+            DevTools.set(this, i == 1);
+            refresh();
+        }), Ui.Space.ITEM);
+        add(c, Ui.Space.BLOCK);
+        if (on) {
+            add(DevTools.valuesCard(this, store, zone, this::refresh), Ui.Space.ITEM);
+            add(DevTools.jsonCard(this, store, this::refresh), Ui.Space.ITEM);
+        }
+    }
+
     private void settingsScreen() {
         Settings s = store.settings();
         add(Ui.screenHeader(this, "설정", v -> open(PAGE_HOME)), 0);
         add(statusCard(), Ui.Space.BLOCK);
+        devModeCard();
 
         // AI
         add(Ui.sectionTitle(this, "AI (Claude API)"), Ui.Space.SECTION);

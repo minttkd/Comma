@@ -210,11 +210,16 @@ final class OverlayController {
         removeToast();
         Ui.applyTheme(ctx);
         LinearLayout box = Ui.tintBox(ctx, Ui.BRAND, Ui.Pad.TOAST_H, Ui.Pad.TOAST_V);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
         box.setElevation(Ui.dp(ctx, Ui.Size.ELEVATION));
-        box.addView(Ui.text(ctx, line1, Ui.Font.BODY, Ui.ON_BRAND, Ui.MEDIUM));
+        box.addView(new Sumsumi(ctx, Sumsumi.Mood.PROUD, true), Ui.square(ctx, Ui.Size.FACE_TOAST)); // 결제를 멈췄거나 마쳤을 때: 뿌듯한 숨숨이
+        LinearLayout texts = Ui.v(ctx);
+        texts.addView(Ui.text(ctx, line1, Ui.Font.BODY, Ui.ON_BRAND, Ui.MEDIUM));
         if (line2 != null && !line2.isEmpty()) {
-            Ui.stack(box, Ui.text(ctx, line2, Ui.Font.CAPTION, Ui.ON_BRAND_SUB, Ui.REGULAR), Ui.Space.LINE);
+            Ui.stack(texts, Ui.text(ctx, line2, Ui.Font.CAPTION, Ui.ON_BRAND_SUB, Ui.REGULAR), Ui.Space.LINE);
         }
+        Ui.inlineFill(box, texts, Ui.Space.ROW);
         FrameLayout wrap = new FrameLayout(ctx);
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bp.leftMargin = Ui.dp(ctx, Ui.Pad.SCREEN_H);
@@ -259,7 +264,8 @@ final class OverlayController {
         Session s = session;
         sheet.removeAllViews();
         // 서비스 색: 시트 바탕은 연초록, 말풍선 · 입력칸은 흰색
-        sheet.setBackground(Ui.corners(ctx, Ui.BRAND_LIGHT, Ui.Radius.SHEET, Ui.Radius.SHEET, 0, 0));
+        sheet.setBackground(new Motif(ctx, Ui.BRAND_LIGHT, Ui.Radius.SHEET, Ui.GREEN, Ui.MOTIF_ALPHA, Motif.Side.LEFT, 5)
+                .topCornersOnly().band(Ui.Pad.SHEET_TOP + Ui.Size.FACE_HEADER + Ui.Space.BLOCK)); // 숨숨이 무늬: 머리줄 숨숨이 둘레에만
         add(headerRow(s), 0);
         // 방금 멈춘 뒤 다시 결제를 누른 경우: 첫 화면에만 맥락 한 줄을 붙인다.
         if (s.retryAfterStop && s.answers.isEmpty()) {
@@ -286,12 +292,13 @@ final class OverlayController {
         return Ui.WHITE;
     }
 
-    /** 머리줄: 쉼표 얼굴 · "쉼표" · 앱과 금액 / 진행 점 · X. 트리거·강도 같은 시스템 용어는 보이지 않는다. */
+    /** 머리줄: 숨숨이(숨 고르는 얼굴) · "숨숨이" · 앱과 금액 / 진행 점 · X. 트리거·강도 같은 시스템 용어는 보이지 않는다. */
     private View headerRow(Session s) {
         LinearLayout row = Ui.h(ctx);
-        row.addView(Ui.avatar(ctx), Ui.square(ctx, Ui.Size.AVATAR));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(new Sumsumi(ctx, Sumsumi.Mood.BREATHE, true).breathing(), Ui.square(ctx, Ui.Size.FACE_HEADER));
         LinearLayout name = Ui.v(ctx);
-        name.addView(Ui.text(ctx, "쉼표", Ui.Font.LABEL, Ui.GREEN, Ui.BOLD));
+        name.addView(Ui.text(ctx, "숨숨이", Ui.Font.LABEL, Ui.GREEN, Ui.BOLD));
         String where = s.attempt.app == null ? "" : (s.attempt.app == TargetApp.BAEMIN ? "배민" : s.attempt.app.label) + " · ";
         name.addView(Ui.text(ctx, where + Money.won(s.attempt.amount) + " 결제 전에 잠깐", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR));
         Ui.inlineFill(row, name, Ui.Space.ITEM);
@@ -357,7 +364,7 @@ final class OverlayController {
         }
         Question q = s.current();
         if (q == null || s.loading) {
-            Ui.stack(conv, Ui.text(ctx, "쉼표가 다음 질문을 고르는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), n > 0 ? Ui.Space.STACK : 0);
+            Ui.stack(conv, Ui.text(ctx, "숨숨이가 다음 질문을 고르는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), n > 0 ? Ui.Space.STACK : 0);
         } else {
             Ui.stack(conv, aiBubble(q.text, false), n > 0 ? Ui.Space.STACK : 0);
         }

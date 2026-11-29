@@ -117,23 +117,33 @@ final class ReportViews {
     enum Category {
         // 색은 카테고리마다 고정 (순위가 바뀌어도 같은 색). dataviz 기본 범주 팔레트 8색 순서 그대로, 기타는 회색.
         // 어두운 화면은 같은 색상의 어두운 바탕용 단계 (palette.md Dark 열).
-        DELIVERY("배달 음식", 0xFF2A78D6, 0xFF3987E5),
-        EATING_OUT("외식", 0xFFEB6834, 0xFFD95926),
-        CAFE("카페", 0xFF1BAF7A, 0xFF199E70),
-        CONVENIENCE("편의점", 0xFFEDA100, 0xFFC98500),
-        GROCERY("식료품", 0xFFE87BA4, 0xFFD55181),
-        DAILY("생활용품", 0xFF008300, 0xFF0CA30C),
-        FASHION("옷·잡화", 0xFF6250D6, 0xFF9085E9),
-        SHOPPING("그 밖의 쇼핑", 0xFFE34948, 0xFFE66767),
-        ETC("기타", 0xFFA9B3AB, 0xFF5E6862);
+        // 그림 글자(이모지)는 계좌 내역 기록 줄 · 리포트 카테고리 막대의 아이콘 칸(Ui.iconTile)에 쓴다.
+        DELIVERY("배달 음식", "🛵", 0xFF2A78D6, 0xFF3987E5),
+        EATING_OUT("외식", "🍽️", 0xFFEB6834, 0xFFD95926),
+        CAFE("카페", "☕", 0xFF1BAF7A, 0xFF199E70),
+        CONVENIENCE("편의점", "🏪", 0xFFEDA100, 0xFFC98500),
+        GROCERY("식료품", "🥕", 0xFFE87BA4, 0xFFD55181),
+        DAILY("생활용품", "🧻", 0xFF008300, 0xFF0CA30C),
+        FASHION("옷·잡화", "👕", 0xFF6250D6, 0xFF9085E9),
+        SHOPPING("그 밖의 쇼핑", "🛍️", 0xFFE34948, 0xFFE66767),
+        ETC("기타", "💳", 0xFFA9B3AB, 0xFF5E6862);
 
         final String name;
+        final String emoji;
         private final int light, darkColor;
 
-        Category(String name, int light, int darkColor) {
+        Category(String name, String emoji, int light, int darkColor) {
             this.name = name;
+            this.emoji = emoji;
             this.light = light;
             this.darkColor = darkColor;
+        }
+
+        /** 아이콘 칸: 카테고리 색을 옅게 깐 둥근 칸 + 그림 글자. */
+        View icon(Context c, int sizeDp) {
+            View v = Ui.iconTile(c, emoji, color(), sizeDp);
+            v.setContentDescription(name);
+            return v;
         }
 
         /** 지금 화면 모드(Ui.dark)에 맞는 카테고리 색. */
@@ -227,6 +237,51 @@ final class ReportViews {
         return l;
     }
 
+    /** 홈 리포트 입구 왼쪽의 작은 원그래프: 이번 주기 결제를 카테고리 색으로. 결제가 없으면 회색 고리. */
+    static View miniPie(Context c, Settings s, List<Record> records, long now, ZoneId zone) {
+        List<Slice> sl = slices(categories(Data.of(s, records, now, zone).spent));
+        MiniPie v = new MiniPie(c, sl);
+        v.setContentDescription(sl.isEmpty() ? "이번 달 결제 없음" : "이번 달 가장 많이 쓴 곳 " + sl.get(0).name);
+        return v;
+    }
+
+    /** 작은 도넛 (누르기 없음). 리포트 원그래프와 같은 색 · 같은 순서라 입구에서 미리 보는 느낌. */
+    static final class MiniPie extends View {
+        private final List<Slice> slices;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF oval = new RectF();
+
+        MiniPie(Context c, List<Slice> slices) {
+            super(c);
+            this.slices = slices;
+            p.setStyle(Paint.Style.STROKE);
+        }
+
+        @Override
+        protected void onDraw(Canvas cv) {
+            float size = Math.min(getWidth(), getHeight());
+            float stroke = size * 0.26f;
+            p.setStrokeWidth(stroke);
+            float inset = stroke / 2f;
+            float l = (getWidth() - size) / 2f, t = (getHeight() - size) / 2f;
+            oval.set(l + inset, t + inset, l + size - inset, t + size - inset);
+            long total = 0;
+            for (Slice s : slices) total += s.sum;
+            if (total == 0) {
+                p.setColor(Ui.LINE);
+                cv.drawArc(oval, 0, 360, false, p);
+                return;
+            }
+            float start = -90f, gapDeg = slices.size() > 1 ? 4f : 0f;
+            for (Slice s : slices) {
+                float sweep = 360f * s.sum / total;
+                p.setColor(s.color);
+                cv.drawArc(oval, start + gapDeg / 2f, Math.max(1f, sweep - gapDeg), false, p);
+                start += sweep;
+            }
+        }
+    }
+
     /**
      * 도넛 모양 원그래프. 조각을 누르면 그 조각이 커진 채로 남고(나머지는 흐려짐) 가운데에 이름 · 금액 · 비율이 나온다.
      * 같은 조각이나 가운데를 다시 누르면 풀린다. 마우스가 있으면 올리기만 해도 보인다(hover, 손을 떼면 누른 상태로 돌아감).
@@ -246,6 +301,12 @@ final class ReportViews {
         private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint big = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF oval = new RectF();
+        /** 처음 나타날 때 12시 방향부터 한 바퀴 그려지는 진행값 (0~1). */
+        private float grow = 1f;
+        /** 조각마다 튀어나온 정도 (0~1)와 나머지가 흐려진 정도 (0~1). 고른 조각이 바뀌면 부드럽게 옮겨 간다. */
+        private final float[] pop;
+        private float dim = 0f;
+        private android.animation.ValueAnimator popAnim;
 
         /** hitTest 결과: 그래프 밖 / 가운데 구멍. 0 이상이면 조각 번호. */
         private static final int OUTSIDE = -1, CENTER = -2;
@@ -271,6 +332,29 @@ final class ReportViews {
             StringBuilder desc = new StringBuilder(title + " " + Money.won(total) + ": ");
             for (Slice s : slices) desc.append(s.name).append(' ').append(pct(s.sum)).append("%, ");
             setContentDescription(desc + "조각을 누르면 크게 보여요");
+            pop = new float[slices.size()];
+            if (total > 0) Ui.growIn(this, p -> {
+                grow = p;
+                invalidate();
+            });
+        }
+
+        /** 크게 보일 조각이 바뀌면 튀어나옴 · 흐려짐을 새 목표로 부드럽게 옮긴다. */
+        private void retarget() {
+            if (popAnim != null) popAnim.cancel();
+            int on = shown();
+            float[] from = pop.clone();
+            float dimFrom = dim, dimTo = on >= 0 ? 1f : 0f;
+            popAnim = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            popAnim.setDuration(Ui.Motion.POP);
+            popAnim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            popAnim.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                for (int i = 0; i < pop.length; i++) pop[i] = from[i] + ((i == on ? 1f : 0f) - from[i]) * t;
+                dim = dimFrom + (dimTo - dimFrom) * t;
+                invalidate();
+            });
+            popAnim.start();
         }
 
         private float sp(float v) {
@@ -322,7 +406,7 @@ final class ReportViews {
             h = Math.max(-1, h);
             if (h != hovered) {
                 hovered = h;
-                invalidate();
+                retarget();
             }
             return true;
         }
@@ -337,7 +421,7 @@ final class ReportViews {
                     if (hit == OUTSIDE) return true;
                     selected = hit >= 0 && hit != selected ? hit : -1; // 같은 조각 · 가운데를 다시 누르면 풀린다
                     performClick();
-                    invalidate();
+                    retarget();
                     return true;
                 }
             }
@@ -357,17 +441,18 @@ final class ReportViews {
                 fill.setAlpha(255);
                 cv.drawCircle(cx, cy, r, fill);
             } else {
-                float start = -90;
+                float start = -90, limit = 360f * grow; // 처음엔 limit만큼만 그린다 (한 바퀴 그려지기)
                 for (int i = 0; i < slices.size(); i++) {
                     Slice s = slices.get(i);
                     float sweep = 360f * s.sum / total;
-                    int on = shown();
-                    float rr = i == on ? r + dp(8) : r;
+                    float drawn = Math.min(sweep, limit - (start + 90));
+                    if (drawn <= 0) break;
+                    float rr = r + dp(8) * pop[i];
                     oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
                     fill.setColor(s.color);
-                    fill.setAlpha(on >= 0 && i != on ? 90 : 255);
-                    cv.drawArc(oval, start, sweep, true, fill);
-                    if (slices.size() > 1) cv.drawArc(oval, start, sweep, true, gap); // 조각 사이 흰 틈
+                    fill.setAlpha(Math.round(255 - 165 * dim * (1f - pop[i]))); // 고른 것 말고는 흐리게 (255 → 90)
+                    cv.drawArc(oval, start, drawn, true, fill);
+                    if (slices.size() > 1) cv.drawArc(oval, start, drawn, true, gap); // 조각 사이 흰 틈
                     start += sweep;
                 }
             }
@@ -431,6 +516,8 @@ final class ReportViews {
         private final Paint labelText = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final RectF rect = new RectF();
+        /** 처음 나타날 때 막대가 아래에서 자라는 진행값 (0~1). */
+        private float grow = 1f;
 
         WeekBars(Context c, long[] values, int current) {
             super(c);
@@ -447,6 +534,10 @@ final class ReportViews {
             StringBuilder desc = new StringBuilder("주별 아낀 돈: ");
             for (int i = 0; i < values.length; i++) desc.append(i + 1).append("주차 ").append(Money.won(values[i])).append(i < values.length - 1 ? ", " : "");
             setContentDescription(desc);
+            Ui.growIn(this, p -> {
+                grow = p;
+                invalidate();
+            });
         }
 
         private float sp(float v) {
@@ -481,7 +572,7 @@ final class ReportViews {
                 labelText.setTypeface(Typeface.create(Typeface.DEFAULT, i == current ? Typeface.BOLD : Typeface.NORMAL));
                 cv.drawText(i == current ? "이번 주" : (i + 1) + "주차", cx, h - dp(5), labelText);
                 if (values[i] <= 0) continue;
-                float bh = Math.max(dp(4), (baseY - top) * values[i] / (float) max);
+                float bh = Math.max(dp(4), (baseY - top) * values[i] / (float) max) * grow;
                 rect.set(cx - bw / 2f, baseY - bh, cx + bw / 2f, baseY);
                 path.reset();
                 path.addRoundRect(rect, new float[]{r, r, r, r, 0, 0, 0, 0}, Path.Direction.CW);
@@ -549,6 +640,8 @@ final class ReportViews {
         private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint mid = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        /** 처음 나타날 때 가운데(평균)에서 양쪽으로 뻗는 진행값 (0~1). */
+        private float grow = 1f;
 
         DiffBar(Context c, float ratio) {
             super(c);
@@ -556,6 +649,10 @@ final class ReportViews {
             fill.setColor(ratio > 0 ? Ui.RED : Ui.GREEN);
             track.setColor(Ui.FILL);
             mid.setColor(Ui.MUTED);
+            if (Math.abs(this.ratio) > 0.001f) Ui.growIn(this, p -> {
+                grow = p;
+                invalidate();
+            });
         }
 
         private float dp(float v) {
@@ -574,7 +671,7 @@ final class ReportViews {
             rect.set(0, top, w, top + bh);
             cv.drawRoundRect(rect, r, r, track);
             if (Math.abs(ratio) > 0.001f) {
-                float len = Math.max(dp(4), Math.abs(ratio) * (w / 2f));
+                float len = Math.max(dp(4), Math.abs(ratio) * (w / 2f)) * grow;
                 if (ratio > 0) rect.set(cx, top, cx + len, top + bh);
                 else rect.set(cx - len, top, cx, top + bh);
                 cv.drawRoundRect(rect, r, r, fill);
@@ -786,7 +883,12 @@ final class ReportViews {
         LinearLayout meter = Ui.v(c);
         // 후회 몫: 밝은 화면은 연빨강, 어두운 화면은 연빨강 바탕이 짙어서 안 보이므로 빨강(어두운 화면에선 밝은 분홍)
         meter.addView(Ui.bar(c, reg / (float) total, Ui.dark ? Ui.RED : Ui.RED_BG, Color.argb(60, 255, 255, 255)), Ui.fillW());
-        return Ui.heroSentence(c, "이번 달 결제 vs 후회", sentence,
+        // 숨숨이: 가장 많이 쓴 카테고리 소품을 들고, 후회가 없으면 뿌듯 · 절반 넘게 후회면 걱정 · 그 밖엔 담담
+        List<CategorySum> cats = categories(d.spent);
+        Sumsumi face = new Sumsumi(c, reg == 0 ? Sumsumi.Mood.PROUD : pct >= 50 ? Sumsumi.Mood.WORRIED : Sumsumi.Mood.OKAY, true)
+                .prop(cats.isEmpty() ? Sumsumi.Prop.NONE : Sumsumi.propFor(cats.get(0).cat));
+        face.setContentDescription("숨숨이, 가장 많이 쓴 곳: " + (cats.isEmpty() ? "없음" : cats.get(0).cat.name));
+        return Ui.heroSentenceFace(c, face, "이번 달 결제 vs 후회", sentence,
                 "다음 날 '후회돼요'라고 답한 결제 기준이에요. 아직 돌아보지 않은 결제는 '그 밖의 결제'에 들어가요.",
                 meter,
                 Ui.heroRow(c, "후회", Ui.Tone.DANGER, "후회한 결제 " + d.regretted.size() + "건", Money.won(reg) + " · " + pct + "%"),
@@ -852,10 +954,8 @@ final class ReportViews {
             LinearLayout row = Ui.v(c);
             LinearLayout line = Ui.h(c);
             line.setGravity(Gravity.CENTER_VERTICAL);
-            View dot = new View(c);
-            dot.setBackground(Ui.circle(g.cat.color()));
-            line.addView(dot, Ui.square(c, Ui.Size.LIST_DOT));
-            Ui.inlineFill(line, Ui.text(c, g.cat.name, Ui.Font.LABEL, Ui.TEXT, g.cat == focus ? Ui.BOLD : Ui.MEDIUM), Ui.Space.ITEM);
+            line.addView(g.cat.icon(c, Ui.Size.CAT_ICON), Ui.square(c, Ui.Size.CAT_ICON));
+            Ui.inlineFill(line, Ui.text(c, g.cat.name, Ui.Font.LABEL, Ui.TEXT, g.cat == focus ? Ui.BOLD : Ui.MEDIUM), Ui.Space.ROW);
             Ui.inline(line, Ui.text(c, Money.won(g.sum), Ui.Font.LABEL, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
             row.addView(line, Ui.fillW());
             Ui.stack(row, Ui.bar(c, g.sum / (float) max, g.cat.color(), Ui.FILL), Ui.Space.TIGHT);
@@ -864,6 +964,7 @@ final class ReportViews {
             Ui.pad(row, c, Ui.Pad.TINT_ROW_H, Ui.Pad.TINT_ROW_V);
             if (g.cat == focus) row.setBackground(Ui.round(c, Ui.BRAND_LIGHT, Ui.Radius.NOTE));
             row.setOnClickListener(v -> onPick.accept(g.cat == focus ? null : g.cat));
+            Ui.pressable(row);
             Ui.stack(card, row, Ui.Space.ITEM);
         }
         return card;
@@ -875,7 +976,7 @@ final class ReportViews {
         for (Record r : d.stoppedList) sum += r.amount;
         LinearLayout card = Ui.card(c);
         card.addView(Ui.cardHeader(c, "쉼표로 아낀 돈", "결제 직전에 멈춘 금액이에요", null, null), Ui.fillW());
-        Ui.stack(card, Ui.text(c, Money.won(sum), Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
+        Ui.stack(card, Ui.countUp(Ui.text(c, "", Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), sum, Money::won), Ui.Space.ITEM);
         String sub = d.talked.isEmpty() ? "아직 쉼표가 말을 건 결제가 없어요"
                 : "쉼표가 말을 건 " + d.talked.size() + "번 중 " + d.stoppedList.size() + "번 멈췄어요";
         Ui.stack(card, Ui.meta(c, sub), Ui.Space.TEXT);
@@ -931,7 +1032,7 @@ final class ReportViews {
 
         LinearLayout top = Ui.card(c);
         top.addView(Ui.caption(c, regret ? "다음 날 '후회돼요'라고 답한 결제" : "이번 달 결제"));
-        Ui.stack(top, Ui.text(c, Money.won(total), Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), Ui.Space.LINE);
+        Ui.stack(top, Ui.countUp(Ui.text(c, "", Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), total, Money::won), Ui.Space.LINE);
         String sub = regret
                 ? list.size() + "건 · 이번 달 결제 " + Money.won(all) + "의 " + (all == 0 ? 0 : Math.round(total * 100f / all)) + "%"
                 : list.size() + "건 · 계좌 내역과 쉼표가 본 결제를 합쳤어요";

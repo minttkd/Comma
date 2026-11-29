@@ -79,6 +79,12 @@ final class Ui {
     static int ON_HERO_SUB;    // 강조 카드 위 보조 글자 (밝은 화면: 초록 바탕 대비 5:1)
     static int ON_HERO_BOX;    // 강조 카드 안 상자 (흰색 14%)
     static int GUARD_FILL;     // status/green 16% · 결제 버튼 가드 표시
+    // 홈 요약 타일마다 고유 색 (남아 있을 때 막대 · 아이콘 칸). 다 쓰면 RED. 리포트 카테고리 색과 같은 계열
+    static int SAVE_COLOR;     // 남은 여윳돈 (파랑)
+    static int FOOD_COLOR;     // 식비 예산 (주황)
+
+    /** 숨숨이 무늬(Motif) 가장 진한 조각의 불투명도. 글자를 가리지 않게 낮게 (밝게 18% · 어둡게 24%). */
+    static int MOTIF_ALPHA;
 
     /** 지금 어두운 화면 색을 쓰는 중인지. */
     static boolean dark;
@@ -135,6 +141,9 @@ final class Ui {
         ON_HERO_SUB = c(d, "#CFE0D5", "#A6B6AB");
         ON_HERO_BOX = Color.argb(36, 255, 255, 255);
         GUARD_FILL = d ? Color.argb(48, 0x88, 0xC8, 0xA3) : Color.argb(40, 0x37, 0x62, 0x4C);
+        MOTIF_ALPHA = d ? 60 : 46;
+        SAVE_COLOR = c(d, "#2A78D6", "#5A9BEA");
+        FOOD_COLOR = c(d, "#EB6834", "#EE8456");
         Tone.refresh();
     }
 
@@ -323,7 +332,18 @@ final class Ui {
         static final int BAR_THIN = 6;       // 요약 타일 안 진행 막대 높이
         static final int LIST_DOT = 8;       // 기록 줄 왼쪽 결과 색 점
         static final int LIST_BAR = 4;       // 기록 줄 왼쪽 결과 색 막대 폭
-        static final int AVATAR = 28;        // 개입 채팅 쉼표 얼굴 (채팅 ②·③)
+        static final int APP_ICON = 40;      // 기록 줄 왼쪽 앱 아이콘 (AppIcons) · 계좌 내역 카테고리 아이콘 칸
+        static final int CAT_ICON = 32;      // 리포트 카테고리 막대 왼쪽 아이콘 칸
+        static final int TILE_ICON = 28;     // 홈 요약 타일 라벨 옆 아이콘 칸
+        static final int DEMO_ICON = 28;     // 데모 결제 시나리오 줄 앱 아이콘
+        static final int ENTRY_PIE = 40;     // 홈 리포트 입구 작은 원그래프
+        static final int AVATAR = 32;        // 개입 채팅 숨숨이 얼굴 (채팅 ②·③)
+        static final int FACE_HEADER = 40;   // 개입 시트 머리줄 숨숨이 (숨 고르는 얼굴)
+        static final int FACE_TOAST = 36;    // 토스트 숨숨이
+        static final int FACE_TODAY = 64;    // 홈 오늘 카드 숨숨이 (오늘 돈 상태 표정)
+        static final int FACE_REPORT = 76;   // 리포트 맨 위 숨숨이 (가장 많이 쓴 카테고리 소품)
+        static final int FACE_EMPTY = 88;    // 빈 화면 숨숨이 (전신)
+        static final int FACE_WELCOME = 150; // 온보딩 첫 화면 숨숨이 (전신)
         static final int FIELD_WIDTH = 130;  // 설정 입력칸 폭
         static final int ROW_LABEL = 48;     // 리포트 강도 이름 칸
         static final float STROKE = 1f;
@@ -391,6 +411,27 @@ final class Ui {
         g.setShape(GradientDrawable.OVAL);
         g.setColor(color);
         return g;
+    }
+
+    /** color를 옅게 (밝은 화면 15%, 어두운 화면 22%). 아이콘 칸 바탕에 쓴다. */
+    static int tint(int color) {
+        return Color.argb(dark ? 56 : 38, Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    /**
+     * 아이콘 칸: color를 옅게 깐 둥근 사각형 + 가운데 그림 글자(이모지).
+     * 계좌 내역 기록 줄 · 리포트 카테고리 막대 · 홈 요약 타일에 쓴다. 색은 카테고리 · 타일마다 고정이라 화면을 넘나들어도 같은 색.
+     */
+    static TextView iconTile(Context c, String glyph, int color, int sizeDp) {
+        TextView t = new TextView(c);
+        t.setText(glyph);
+        t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
+        t.setTextColor(Color.BLACK); // 기본 글자색은 반투명이라 이모지가 흐려진다. 불투명으로 그려야 원래 색
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp * 0.5f); // 글자 크기 설정과 상관없이 칸 안에 맞게
+        t.setBackground(round(c, tint(color), sizeDp * 0.32f));
+        t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return t;
     }
 
     // ================================================================== 글자
@@ -642,7 +683,7 @@ final class Ui {
         pad(b, c, Pad.BUTTON_H, primary ? Pad.BUTTON_V : Pad.BUTTON_V - 1);
         b.setOnClickListener(click);
         b.setClickable(true);
-        return b;
+        return pressable(b);
     }
 
     /** 같은 폭 버튼 두 개를 나란히 (gap 8). */
@@ -828,7 +869,7 @@ final class Ui {
         t.setBackground(roundStroke(c, WHITE, Radius.CHIP, LINE, Size.STROKE_STRONG));
         pad(t, c, Pad.CHIP_H, Space.TIGHT);
         t.setOnClickListener(click);
-        return t;
+        return pressable(t);
     }
 
     /** 섹션 머리말 + 오른쪽 글자 링크 ("최근 기록 · 더보기 ›"). */
@@ -864,14 +905,26 @@ final class Ui {
      * 막대 전체를 눌러도 이동한다.
      */
     static LinearLayout entryBar(Context c, String label, String summary, String action, View.OnClickListener click) {
+        return entryBar(c, null, label, summary, action, click);
+    }
+
+    /** 이동 막대 + 왼쪽 그림 (홈: 이번 달 카테고리 작은 원그래프, Size.ENTRY_PIE). */
+    static LinearLayout entryBar(Context c, View lead, String label, String summary, String action, View.OnClickListener click) {
         LinearLayout r = h(c);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setBackground(roundStroke(c, WHITE, Radius.BOX, LINE));
         pad(r, c, Pad.BOX_H, Space.BLOCK);
+        if (lead != null) {
+            LinearLayout.LayoutParams lp = square(c, Size.ENTRY_PIE);
+            lp.rightMargin = dp(c, Space.BLOCK);
+            r.addView(lead, lp);
+        }
         LinearLayout t = v(c);
         t.addView(text(c, label, Font.CAPTION, GREEN, MEDIUM));
         TextView sum = text(c, summary, Font.LABEL, TEXT, BOLD);
-        sum.setSingleLine(true);
+        sum.setMaxLines(lead == null ? 1 : 2); // 왼쪽 그림이 있으면 폭이 좁아 두 줄까지
+        if (Build.VERSION.SDK_INT >= 33) // 두 줄이 되면 낱말 중간("아꼈어/요")이 아니라 띄어쓰기에서 바꾼다
+            sum.setLineBreakWordStyle(android.graphics.text.LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE);
         sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
         stack(t, sum, Space.TEXT);
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -882,7 +935,13 @@ final class Ui {
         inline(r, b, Space.ITEM);
         r.setOnClickListener(click);
         b.setOnClickListener(click);
+        pressable(r);
         return r;
+    }
+
+    /** 이동 막대의 오른쪽 알약 버튼 (한 번 두근거리게 할 때). */
+    static View entryAction(LinearLayout entryBar) {
+        return entryBar.getChildAt(entryBar.getChildCount() - 1);
     }
 
     /** ✕ 닫기 (17 Bold subtle, padding 6). */
@@ -903,7 +962,7 @@ final class Ui {
         setChipSelected(c, t, selected);
         pad(t, c, Pad.CHIP_H, Pad.CHIP_V);
         if (click != null) t.setOnClickListener(click);
-        return t;
+        return pressable(t);
     }
 
     /** 칩 선택 모양만 바꾼다 (화면을 다시 그리지 않고 고를 때). */
@@ -985,6 +1044,16 @@ final class Ui {
         return listRow(c, 0, title, sub, amount, tag);
     }
 
+    /** 목록 한 줄 + 왼쪽 앱 아이콘 (기록 줄). 아이콘은 줄 가운데에 맞춘다. */
+    static LinearLayout listRow(Context c, View icon, String title, String sub, String amount, View tag) {
+        LinearLayout row = listRow(c, 0, title, sub, amount, tag);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lp = square(c, Size.APP_ICON);
+        lp.rightMargin = dp(c, Space.ROW);
+        row.addView(icon, 0, lp);
+        return row;
+    }
+
     /** 목록 한 줄 + 왼쪽 색 점 (dotColor가 0이면 점 없음). 점은 제목 줄 가운데에 맞춘다. */
     static LinearLayout listRow(Context c, int dotColor, String title, String sub, String amount, View tag) {
         LinearLayout row = h(c);
@@ -1033,6 +1102,11 @@ final class Ui {
      * barTrack은 막대 바탕색 (다 썼을 때 연빨강으로 바꿔 빈 막대도 눈에 띄게).
      */
     static LinearLayout statTile(Context c, String label, String value, String sub, boolean outlined, float ratio, int barColor, int barTrack) {
+        return statTile(c, null, label, value, sub, outlined, ratio, barColor, barTrack);
+    }
+
+    /** 요약 타일 + 라벨 왼쪽 아이콘 칸 (홈: 💰 남은 여윳돈 · 🍚 식비 예산, 칸 색은 막대 색). glyph가 null이면 아이콘 없음. */
+    static LinearLayout statTile(Context c, String glyph, String label, String value, String sub, boolean outlined, float ratio, int barColor, int barTrack) {
         LinearLayout t;
         if (outlined) {
             t = outlineCard(c, Pad.TILE_H, Pad.TILE_V);
@@ -1041,8 +1115,16 @@ final class Ui {
             t.setBackground(round(c, WHITE, Radius.CARD));
             pad(t, c, Pad.REPORT_TILE);
         }
-        t.addView(meta(c, label));
-        stack(t, text(c, value, outlined ? Font.STAT : Font.HEADING, TEXT, BOLD), Space.TEXT);
+        if (glyph == null) {
+            t.addView(meta(c, label));
+        } else {
+            LinearLayout head = h(c);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.addView(iconTile(c, glyph, barColor, Size.TILE_ICON), square(c, Size.TILE_ICON));
+            inline(head, meta(c, label), Space.ITEM);
+            t.addView(head);
+        }
+        stack(t, text(c, value, outlined ? Font.STAT : Font.HEADING, TEXT, BOLD), glyph == null ? Space.TEXT : Space.ITEM);
         boolean withBar = ratio >= 0f;
         if (withBar) stack(t, bar(c, ratio, barColor, barTrack, Size.BAR_THIN), Space.TIGHT);
         stack(t, outlined ? micro(c, sub, MUTED) : text(c, sub, Font.CAPTION, SUBTLE, REGULAR), withBar ? Space.TIGHT : Space.TEXT);
@@ -1085,11 +1167,30 @@ final class Ui {
      * 라벨 12 · 문장 22 Bold · 아래 줄들(heroRow, 반투명 흰 상자 안) · 부가 12.
      */
     static LinearLayout heroSentence(Context c, String label, String sentence, String sub, View... rows) {
+        return heroSentenceFace(c, null, label, sentence, sub, rows);
+    }
+
+    /** 강조 카드 + 오른쪽 위 숨숨이 (face가 null이면 heroSentence와 같다). 진초록 바탕 위 하얀 떡이라 눈에 띈다. */
+    static LinearLayout heroSentenceFace(Context c, View face, String label, String sentence, String sub, View... rows) {
         LinearLayout h = v(c);
-        h.setBackground(round(c, HERO_BG, Radius.CARD));
+        // 숨숨이가 있으면 흰 숨숨이 무늬를 오른쪽에 (Motif)
+        h.setBackground(face == null ? round(c, HERO_BG, Radius.CARD)
+                : new Motif(c, HERO_BG, Radius.CARD, ON_HERO, MOTIF_ALPHA, Motif.Side.RIGHT, 11));
         pad(h, c, Pad.HERO_LARGE);
-        h.addView(text(c, label, Font.CAPTION, ON_HERO_SUB, MEDIUM));
-        stack(h, wordBreak(text(c, sentence, Font.TITLE, ON_HERO, BOLD)), Space.ITEM);
+        LinearLayout words = v(c);
+        words.addView(text(c, label, Font.CAPTION, ON_HERO_SUB, MEDIUM));
+        stack(words, wordBreak(text(c, sentence, Font.TITLE, ON_HERO, BOLD)), Space.ITEM);
+        if (face == null) {
+            h.addView(words, fillW());
+        } else {
+            LinearLayout top = h(c);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(words, weight1());
+            LinearLayout.LayoutParams lp = square(c, Size.FACE_REPORT);
+            lp.leftMargin = dp(c, Space.ITEM);
+            top.addView(face, lp);
+            h.addView(top, fillW());
+        }
         if (rows.length > 0) {
             LinearLayout box = v(c);
             box.setBackground(round(c, ON_HERO_BOX, Radius.INPUT));
@@ -1197,6 +1298,7 @@ final class Ui {
         track.addView(fill, new LinearLayout.LayoutParams(0, dp(c, heightDp), Math.max(0.0001f, r)));
         track.addView(new View(c), new LinearLayout.LayoutParams(0, dp(c, heightDp), Math.max(0.0001f, 1f - r)));
         if (r <= 0f) fill.setVisibility(View.INVISIBLE);
+        else growX(fill); // 왼쪽부터 차오른다
         return track;
     }
 
@@ -1248,13 +1350,25 @@ final class Ui {
         return row;
     }
 
-    /** 쉼표 얼굴: 초록 동그라미 안 "쉼" (개입 채팅 ②·③). square(c, Size.AVATAR)로 붙인다. */
-    static TextView avatar(Context c) {
-        TextView t = text(c, "쉼", Font.CAPTION, ON_BRAND, BOLD);
+    /** 숨숨이 얼굴 (개입 채팅 ②·③): 질문을 건네는 쪽. square(c, Size.AVATAR)로 붙인다. */
+    static View avatar(Context c) {
+        return new Sumsumi(c, Sumsumi.Mood.CURIOUS, true);
+    }
+
+    /** 빈 화면: 숨숨이 전신 + 한 줄 설명 (가운데 정렬). */
+    static LinearLayout emptyState(Context c, Sumsumi.Mood mood, String line) {
+        LinearLayout b = v(c);
+        b.setGravity(Gravity.CENTER_HORIZONTAL);
+        pad(b, c, 0, Space.ITEM, 0, Space.ITEM);
+        // 숨숨이 무늬: 숨숨이 양옆에만 (가운데 숨숨이 · 아래 글자는 비움)
+        android.widget.FrameLayout stage = new android.widget.FrameLayout(c);
+        stage.setBackground(new Motif(c, Color.TRANSPARENT, Radius.BOX, GREEN, MOTIF_ALPHA, Motif.Side.AROUND, 9));
+        stage.addView(new Sumsumi(c, mood, false), new android.widget.FrameLayout.LayoutParams(dp(c, Size.FACE_EMPTY), dp(c, Size.FACE_EMPTY), Gravity.CENTER));
+        b.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, Size.FACE_EMPTY)));
+        TextView t = text(c, line, Font.SMALL, MUTED, REGULAR);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(circle(GREEN));
-        t.setIncludeFontPadding(false);
-        return t;
+        stack(b, wordBreak(t), Space.ITEM);
+        return b;
     }
 
     /** 쉼표 얼굴 + 말풍선 (개입 채팅 ②·③): 얼굴이 "쉼표" 이름표를 대신한다. bg는 말풍선 바탕. */
@@ -1387,5 +1501,122 @@ final class Ui {
         } catch (NumberFormatException ex) {
             return def;
         }
+    }
+
+    // ================================================================== 움직임
+    // 모두 짧고 은은하게. ValueAnimator · ObjectAnimator는 휴대폰 "애니메이션 배율"을 따르므로
+    // 개발자 옵션이나 접근성에서 애니메이션을 끄면 바로 끝 상태로 그려진다.
+
+    /** 움직임 시간 (ms). */
+    static final class Motion {
+        private Motion() {}
+
+        static final int PRESS = 90;     // 누를 때 작아짐
+        static final int RELEASE = 160;  // 뗄 때 돌아옴
+        static final int ENTER = 240;    // 화면 내용이 올라오며 나타남
+        static final int GROW = 650;     // 숫자 올라가기 · 막대 · 그래프 그려지기
+        static final int POP = 180;      // 원그래프 조각 튀어나오기
+        static final float PRESS_SCALE = 0.97f;
+        static final int ENTER_RISE = 10; // dp, 화면 내용이 올라오는 거리
+    }
+
+    /** 누르는 동안 97%로 작아졌다 돌아온다 (눌렸다는 느낌). 누를 수 있는 부품에 붙인다. */
+    static <T extends View> T pressable(T v) {
+        android.animation.StateListAnimator s = new android.animation.StateListAnimator();
+        s.addState(new int[]{android.R.attr.state_pressed}, scaleTo(v, Motion.PRESS_SCALE, Motion.PRESS));
+        s.addState(new int[]{}, scaleTo(v, 1f, Motion.RELEASE));
+        v.setStateListAnimator(s);
+        return v;
+    }
+
+    private static android.animation.Animator scaleTo(View v, float to, int ms) {
+        android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofPropertyValuesHolder(v,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, to),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, to));
+        a.setDuration(ms);
+        return a;
+    }
+
+    /**
+     * 화면에 실제로 보일 때 시작한다. 스크롤 아래에 있는 그래프는 사용자가 내려서 보일 때 그려지기 시작한다.
+     * (붙기 전이면 붙을 때부터 그릴 때마다 확인하고, 보이면 한 번 시작한 뒤 확인을 멈춘다.)
+     */
+    static void startWhenShown(View v, android.animation.Animator a) {
+        android.graphics.Rect seen = new android.graphics.Rect();
+        android.view.ViewTreeObserver.OnPreDrawListener check = new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (v.getGlobalVisibleRect(seen) && seen.height() > 0) {
+                    v.getViewTreeObserver().removeOnPreDrawListener(this);
+                    a.start();
+                }
+                return true;
+            }
+        };
+        v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View view) {
+                view.getViewTreeObserver().addOnPreDrawListener(check);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View view) {
+                view.getViewTreeObserver().removeOnPreDrawListener(check);
+                a.cancel();
+            }
+        });
+        if (v.isAttachedToWindow()) v.getViewTreeObserver().addOnPreDrawListener(check);
+    }
+
+    /** 0 → 1로 가는 진행값을 화면에 나타날 때 한 번 흘려준다 (그래프가 자라며 그려지게). */
+    static void growIn(View v, java.util.function.Consumer<Float> onProgress) {
+        onProgress.accept(0f);
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(Motion.GROW);
+        a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        a.addUpdateListener(x -> onProgress.accept((float) x.getAnimatedValue()));
+        startWhenShown(v, a);
+    }
+
+    /** 금액이 0부터 실제 값까지 올라간다. format은 숫자 → 글자 (예: v → Money.won(v) + " 남음"). */
+    static TextView countUp(TextView t, long to, java.util.function.LongFunction<String> format) {
+        t.setText(format.apply(to)); // 끝 글자로 먼저 자리를 잡는다 (화면 읽기 · 크기 계산용)
+        if (to == 0) return t;
+        growIn(t, p -> t.setText(format.apply(Math.round(to * (double) p))));
+        return t;
+    }
+
+    /**
+     * 막대 채움이 왼쪽부터 차오른다. 채움은 처음에 폭 0으로 줄어 있어 "보이는지"를 잴 수 없으므로
+     * 막대 바탕(부모)이 보일 때 시작한다. 부모에 붙인 뒤에 부른다.
+     */
+    static void growX(View fill) {
+        fill.setPivotX(0f);
+        View track = fill.getParent() instanceof View ? (View) fill.getParent() : fill;
+        fill.setScaleX(0f);
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(Motion.GROW);
+        a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        a.addUpdateListener(x -> fill.setScaleX((float) x.getAnimatedValue()));
+        startWhenShown(track, a);
+    }
+
+    /** 한 번만 살짝 커졌다 돌아온다 (눈길을 잠깐 끄는 용도, 반복하지 않는다). delayMs 뒤에 시작. */
+    static void nudge(View v, long delayMs) {
+        android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofPropertyValuesHolder(v,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.06f, 1f),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.06f, 1f));
+        a.setDuration(520);
+        a.setStartDelay(delayMs);
+        a.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        startWhenShown(v, a);
+    }
+
+    /** 화면 내용이 살짝 아래에서 올라오며 나타난다 (화면을 바꿀 때). */
+    static void enter(View v) {
+        v.setAlpha(0f);
+        v.setTranslationY(dp(v.getContext(), Motion.ENTER_RISE));
+        v.animate().alpha(1f).translationY(0f).setDuration(Motion.ENTER)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
 }
