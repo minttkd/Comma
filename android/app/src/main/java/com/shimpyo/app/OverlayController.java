@@ -399,7 +399,7 @@ final class OverlayController {
         }
         Question q = s.current();
         if (q == null || s.loading) {
-            Ui.stack(conv, Ui.text(ctx, "숨숨이가 다음 질문을 고르는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), n > 0 ? Ui.Space.STACK : 0);
+            Ui.stack(conv, Ui.typingBubble(ctx, Ui.WHITE), n > 0 ? Ui.Space.STACK : 0); // 바로 보이지 않고 "입력 중…" 먼저
         } else {
             Ui.stack(conv, aiBubble(q.text, false), n > 0 ? Ui.Space.STACK : 0);
         }
@@ -500,7 +500,10 @@ final class OverlayController {
         add(titleRow, sheet.getChildCount() == 0 ? 0 : Ui.Space.STACK);
         // 내 답을 한 줄로 묶고 추천 방향을 이어서 말한다 (결정은 아래 버튼으로 사용자가). 줄은 글자 수에 맞춰 자연스럽게 넘어간다.
         if (s.summaryLoading || s.summaryText == null) {
-            add(Ui.text(ctx, "숨숨이가 지금까지의 답을 정리하는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.STACK);
+            LinearLayout wait = Ui.tintBox(ctx, fieldBg(), 18, 18); // 답을 정리하는 동안: 점 + 한 줄
+            wait.addView(new Ui.TypingDots(ctx));
+            Ui.stack(wait, Ui.text(ctx, "숨숨이가 지금까지의 답을 살펴보고 있어요", Ui.Font.SMALL, Ui.SUBTLE, Ui.REGULAR), Ui.Space.TIGHT);
+            add(wait, Ui.Space.STACK);
         } else {
             LinearLayout sum = Ui.tintBox(ctx, fieldBg(), 18, 18);
             TextView t = Ui.text(ctx, "", Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM); // 질문 화면 말풍선과 같은 글자(15sp · Medium)

@@ -602,6 +602,7 @@ public class GuardService extends AccessibilityService implements OverlayControl
     public void requestNext(Session s) {
         Settings st = store.settings();
         if (s.inDecisionStep()) { // 결정 단계: 답을 정리하고 추천 방향을 붙인다
+            long t0 = android.os.SystemClock.uptimeMillis();
             worker.execute(() -> {
                 String[] r = ClaudeClient.summarize(st, s, history(s));
                 if (r == null) {
@@ -609,25 +610,32 @@ public class GuardService extends AccessibilityService implements OverlayControl
                     r = QuestionTemplates.fallbackSummary(s.eval, s.attempt, s.answers);
                 }
                 String[] fin = r;
-                main.post(() -> {
+                main.postDelayed(() -> {
                     s.summaryText = fin[0];
                     s.adviceText = fin[1];
                     s.summaryLoading = false;
                     if (overlay.current() == s && overlay.isShowing()) overlay.render();
-                });
+                }, typingDelay(t0, 1600)); // 정리하는 척이 아니라 실제 판단이지만, 너무 빨리 뜨면 읽을 틈이 없다
             });
             return;
         }
         int index = s.index;
+        long t0 = android.os.SystemClock.uptimeMillis();
         worker.execute(() -> {
             Question q = buildQuestion(st, s, index);
-            main.post(() -> {
+            int len = q == null || q.text == null ? 20 : q.text.length();
+            main.postDelayed(() -> {
                 while (s.questions.size() <= index) s.questions.add(null);
                 s.questions.set(index, q);
                 s.loading = false;
                 if (overlay.current() == s && overlay.isShowing()) overlay.render();
-            });
+            }, typingDelay(t0, Math.min(1800, 700 + len * 14))); // 질문 길이만큼 "입력 중…"을 보여 준다 (AI 응답이 더 늦으면 그만큼 더)
         });
+    }
+
+    /** 시작(t0)부터 minMs가 지날 때까지 남은 시간 (이미 지났으면 0). */
+    private static long typingDelay(long t0, long minMs) {
+        return Math.max(0, minMs - (android.os.SystemClock.uptimeMillis() - t0));
     }
 
     // ------------------------------------------------------------------ 데모 결제 화면용

@@ -1176,6 +1176,54 @@ final class Ui {
         return row;
     }
 
+    /** 점 세 개가 차례로 진해지는 "입력 중" 표시. */
+    static final class TypingDots extends View {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float r, gap;
+
+        TypingDots(Context c) {
+            super(c);
+            r = dp(c, 4);
+            gap = dp(c, 6);
+            paint.setColor(MUTED);
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            setMeasuredDimension((int) (r * 6 + gap * 2), (int) (r * 2 + dp(getContext(), 4)));
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas cv) {
+            long t = android.os.SystemClock.uptimeMillis();
+            float cy = getHeight() / 2f;
+            for (int i = 0; i < 3; i++) {
+                // 0.9초 주기, 점마다 0.18초씩 늦게 밝아진다
+                float ph = (((t - i * 180L) % 900L) + 900L) % 900L / 900f;
+                float a = 0.3f + 0.7f * (float) Math.max(0, Math.sin(ph * Math.PI * 2));
+                paint.setAlpha((int) (255 * a));
+                cv.drawCircle(r + i * (r * 2 + gap), cy, r, paint);
+            }
+            postInvalidateOnAnimation();
+        }
+    }
+
+    /** 쉼표 얼굴 + "입력 중" 말풍선 (답을 기다리는 동안). bg는 말풍선 바탕. */
+    static LinearLayout typingBubble(Context c, int bg) {
+        LinearLayout row = h(c);
+        row.setGravity(Gravity.TOP);
+        row.addView(avatar(c), square(c, Size.AVATAR));
+        LinearLayout b = h(c);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setBackground(corners(c, bg, Radius.BAR, Radius.CARD, Radius.CARD, Radius.CARD));
+        pad(b, c, Pad.BUBBLE_H, Pad.BUBBLE_AI_V);
+        b.addView(new TypingDots(c));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.leftMargin = dp(c, Space.ITEM);
+        row.addView(b, p);
+        return row;
+    }
+
     /** 내 답 말풍선 (색 지정). */
     static LinearLayout bubbleUser(Context c, String answer, int bg, int fg) {
         LinearLayout row = bubbleUser(c, answer);
