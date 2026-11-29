@@ -271,7 +271,6 @@ final class OverlayController {
         sheet.removeAllViews();
         // 서비스 색: 시트 바탕은 연초록, 말풍선 · 입력칸은 흰색
         sheet.setBackground(Ui.corners(ctx, Ui.BRAND_LIGHT, Ui.Radius.SHEET, Ui.Radius.SHEET, 0, 0));
-        add(headerRow(s), 0);
         // 방금 멈춘 뒤 다시 결제를 누른 경우: 첫 화면에만 맥락 한 줄을 붙인다.
         if (s.retryAfterStop && s.answers.isEmpty()) {
             add(Ui.tintNote(ctx, QuestionTemplates.retryLine(s.attempt.app), Ui.Font.SMALL, Ui.BRAND, Ui.Radius.NOTE, Ui.Pad.RETRY_NOTE_H, Ui.Pad.RETRY_NOTE_V), Ui.Space.STACK);
@@ -297,70 +296,12 @@ final class OverlayController {
         return Ui.WHITE;
     }
 
-    /**
-     * 머리줄: 숨숨이 · 이 결제로 오늘 돈이 어떻게 되는지 두 줄 / X (진행 점은 없다).
-     * 숫자는 계산값만 쓴다 (AI 아님). 트리거·강도 같은 시스템 용어는 보이지 않는다.
-     */
-    private View headerRow(Session s) {
-        LinearLayout row = Ui.h(ctx);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(new Sumsumi(ctx, Sumsumi.Mood.BREATHE, true), Ui.square(ctx, Ui.Size.HEADER_FACE));
-        CharSequence[] f = facts(s);
-        LinearLayout texts = Ui.v(ctx);
-        texts.addView(Ui.text(ctx, f[0].toString(), Ui.Font.LABEL, Ui.TEXT, Ui.BOLD));
-        if (f[1] != null) {
-            TextView sub = Ui.text(ctx, "", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR);
-            sub.setText(f[1]);
-            Ui.stack(texts, sub, Ui.Space.TEXT);
-        }
-        Ui.inlineFill(row, texts, Ui.Space.ITEM);
-        Ui.inline(row, Ui.closeButton(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
-        return row;
-    }
-
-    /** 머리줄 두 줄: [0] 결제하면 어떻게 되는지, [1] 기준(한도 · 남는 돈). 넘는 금액은 빨간 글자. */
-    private CharSequence[] facts(Session s) {
-        TriggerEngine.Evaluation e = s.eval;
-        BudgetEngine.State b = e.budget;
-        String late = e.has(Trigger.LATE_NIGHT) && e.lateCountNow > 0 ? " · 이번 주 야식 " + e.lateCountNow + "번째" : "";
-        if (b == null) return new CharSequence[]{QuestionTemplates.factLine(e, s.attempt), null};
-        if (e.discretionary == 0 && e.food > 0) {
-            long left = b.foodRemaining - e.food;
-            return new CharSequence[]{"식비 예산에서 나가요",
-                    left >= 0 ? "식비 " + Money.won(left) + " 남아요" + late
-                            : over("식비를 ", Money.won(-left) + " 넘어요", late)};
-        }
-        if (e.intensity == Intensity.STRONG && !e.has(Trigger.FIN_RISK)) {
-            if (e.remainingAfter > 0) {
-                return new CharSequence[]{"급여일까지 하루 " + Money.won(e.dailyAfter) + "로 지내요",
-                        "이번 달 여윳돈 " + Money.won(e.remainingAfter) + " 남아요" + late};
-            }
-            return new CharSequence[]{"이번 달 여윳돈이 바닥나요",
-                    over("이번 달 여윳돈보다 ", Money.won(-e.remainingAfter) + " 많아요", late)};
-        }
-        long after = b.todaySpent + e.discretionary;
-        String line1 = "오늘 " + Money.won(after) + " 쓰게 돼요";
-        String limit = "한도 " + Money.won(b.limit) + " · ";
-        if (after > b.limit) return new CharSequence[]{line1, over(limit, Money.won(after - b.limit) + " 넘어요", late)};
-        return new CharSequence[]{line1, limit + Money.won(b.limit - after) + " 남아요" + late};
-    }
-
-    private static CharSequence over(String head, String red, String tail) {
-        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(head);
-        int st = sb.length();
-        sb.append(red);
-        sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.RED), st, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), st, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.append(tail);
-        return sb;
-    }
-
     /** B2 가벼움: 고정 질문 1개 + 이유 칩. */
     private void renderLight(Session s) {
         boolean baemin = s.attempt.app == TargetApp.BAEMIN;
         String head = QuestionTemplates.lightHeadline(s.eval, s.attempt).replace("결제하면 ", "").trim();
         if (head.endsWith(".")) head = head.substring(0, head.length() - 1);
-        add(Ui.heading(ctx, head), Ui.Space.STACK);
+        addTopRow(Ui.heading(ctx, head), s);
         add(Ui.body(ctx, baemin ? "지금 시키려는 이유가 뭐예요?" : "지금 사려는 이유가 뭐예요?"), Ui.Space.STACK);
         List<TextView> chips = new ArrayList<>();
         List<String> reasons = s.lightChips != null ? s.lightChips : QuestionTemplates.lightChips(s.eval, s.attempt);
@@ -369,6 +310,15 @@ final class OverlayController {
         }
         add(Ui.chipFlow(ctx, chips), Ui.Space.STACK);
         add(stopButton(s), Ui.Space.STACK);
+    }
+
+    /** 맨 위 줄: 왼쪽 내용(제목·채팅) + 오른쪽 위 작은 ✕. 위쪽 머리줄은 두지 않는다. */
+    private void addTopRow(View left, Session s) {
+        LinearLayout row = Ui.h(ctx);
+        row.setGravity(Gravity.TOP);
+        Ui.inlineFill(row, left, 0);
+        Ui.inline(row, Ui.closeButtonSmall(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
+        add(row, sheet.getChildCount() == 0 ? 0 : Ui.Space.STACK);
     }
 
     /** [그만둘게요]: 개입 화면에서 항상 가장 큰 Primary 버튼. */
@@ -400,7 +350,7 @@ final class OverlayController {
         } else {
             Ui.stack(conv, aiBubble(q.text, false), n > 0 ? Ui.Space.STACK : 0);
         }
-        add(scroll, Ui.Space.STACK);
+        addTopRow(scroll, s);
         scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
 
         if (q != null && !s.loading) {
@@ -499,7 +449,12 @@ final class OverlayController {
             s.summaryLoading = true;
             cb.requestNext(s);
         }
-        add(Ui.title(ctx, "어떻게 할까요?"), Ui.Space.STACK);
+        LinearLayout titleRow = Ui.h(ctx);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(new Sumsumi(ctx, Sumsumi.Mood.BREATHE, true), Ui.square(ctx, Ui.Size.HEADER_FACE));
+        Ui.inlineFill(titleRow, Ui.title(ctx, "어떻게 할까요?"), Ui.Space.ITEM);
+        Ui.inline(titleRow, Ui.closeButtonSmall(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
+        add(titleRow, sheet.getChildCount() == 0 ? 0 : Ui.Space.STACK);
         // 내 답을 한 줄로 묶고 추천 방향을 이어서 말한다 (결정은 아래 버튼으로 사용자가). 줄은 글자 수에 맞춰 자연스럽게 넘어간다.
         if (s.summaryLoading || s.summaryText == null) {
             add(Ui.text(ctx, "숨숨이가 지금까지의 답을 정리하는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.STACK);

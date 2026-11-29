@@ -34,13 +34,13 @@ public final class QuestionTemplates {
         if (e.has(Trigger.LATE_NIGHT) && e.onlyPattern())
             return "이번 주 " + ordinal(e.lateCountNow) + " 야식이에요 · " + e.lateCountNow + "번 합계 " + Money.won(e.lateSumNow);
         if (e.has(Trigger.FIN_RISK) && a.judgment == Judgment.NEED && a.app != TargetApp.BAEMIN)
-            return "필요한 소비지만 결제하면 오늘 한도를 넘어요.";
+            return "필요한 소비지만 결제하면 오늘 한도" + limitNote(e) + "를 넘어요.";
         if (e.has(Trigger.BINGE))
             return "1시간 안에 " + ordinal(e.bingeCountNow) + " 결제예요.";
         if (e.has(Trigger.HIGH_AMOUNT))
             return Money.won(a.amount) + ", 큰 금액 결제예요.";
         if (e.has(Trigger.FIN_RISK))
-            return "결제하면 오늘 한도를 " + Money.won(e.overLimit) + " 넘어요.";
+            return "결제하면 오늘 한도" + limitNote(e) + "를 " + Money.won(e.overLimit) + " 넘어요.";
         return "잠깐 이유만 골라 주세요.";
     }
 
@@ -114,6 +114,17 @@ public final class QuestionTemplates {
         return "미래의 나";
     }
 
+    /** "(14,000원)" — 오늘 한도 바로 뒤에 붙이는 금액. 한도 값이 없으면 빈 문자열. */
+    public static String limitNote(Evaluation e) {
+        return e.budget == null ? "" : "(" + Money.won(e.budget.limit) + ")";
+    }
+
+    /** 첫 질문 앞에 붙이는 "이 결제면 오늘 한도(14,000원)를 17,000원 넘어요. " (재정 위험일 때만). */
+    public static String limitPrefix(Evaluation e) {
+        if (!e.has(Trigger.FIN_RISK)) return "";
+        return "이 결제면 오늘 한도" + limitNote(e) + "를 " + Money.won(e.overLimit) + " 넘어요. ";
+    }
+
     public static Question build(Evaluation e, PaymentAttempt a, int index, History h) {
         String type = typeFor(e, index);
         int total = e.intensity.questions;
@@ -124,11 +135,10 @@ public final class QuestionTemplates {
         Question q;
         switch (type) {
             case "필요vs욕구": {
-                String prefix = "";
-                if (total == 2 && e.has(Trigger.FIN_RISK)) prefix = "이 결제면 오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. ";
+                String prefix = limitPrefix(e);
                 if (baemin) {
                     if (e.intensity == Intensity.STRONG && e.has(Trigger.HIGH_AMOUNT)) {
-                        q = new Question(type, Money.won(a.amount) + "짜리 주문이에요. 오늘 특별한 날이에요?",
+                        q = new Question(type, prefix + Money.won(a.amount) + "짜리 주문이에요. 오늘 특별한 날이에요?",
                                 new Chip("특별한 날이에요"), new Chip("그냥 먹고 싶어요"), new Chip("잘 모르겠어요"));
                     } else {
                         q = new Question(type, prefix + "지금 끼니 대신인 거예요, 그냥 당기는 거예요?",
@@ -216,7 +226,7 @@ public final class QuestionTemplates {
         String summary = answers.isEmpty() ? "아직 답이 없어요." : sum + "라고 답해 주셨어요.";
         String advice;
         if (e.has(Trigger.FIN_RISK) && e.overLimit > 0) {
-            advice = "오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. 오늘은 미루고 내일 다시 생각해 보는 쪽을 추천해요.";
+            advice = "오늘 한도" + limitNote(e) + "를 " + Money.won(e.overLimit) + " 넘어요. 오늘은 미루고 내일 다시 생각해 보는 쪽을 추천해요.";
         } else if (e.zeroOrBelow || e.remainingAfter <= 0) {
             advice = "이번 달 여윳돈이 빠듯해요. 꼭 필요한 게 아니라면 미루는 쪽을 추천해요.";
         } else {

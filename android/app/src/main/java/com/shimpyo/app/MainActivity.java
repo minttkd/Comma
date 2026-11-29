@@ -742,7 +742,8 @@ public class MainActivity extends Activity {
 
         // 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). 그 아래 "오늘 쓸 수 있는 돈"
         add(homeHeader(s.lastSyncTs, now), HOME_TOP_GAP);
-        add(todayBudgetCard(b), 4);   // 윗줄 바로 아래
+        add(homeSpeech(st), 2);       // 숨숨이가 "이번 달 N번 멈춰서 ○원 아꼈어요!" (상자 없이 말하듯)
+        add(todayBudgetCard(b), 6);
         if (!serviceEnabled()) {
             add(Ui.alertBox(this, "결제 감지가 꺼져 있어요",
                     "설정 › 접근성 › 설치된 앱에서 결제 감지를 켜야 배민·쿠팡·무신사 결제 화면에서 질문이 떠요.",
@@ -760,15 +761,26 @@ public class MainActivity extends Activity {
         add(homeEntry(new Sumsumi(this, Sumsumi.Mood.OKAY, true).prop(topCategoryProp(s, recs, reportDefault)), null,
                 reportDefault < 0 ? "지난달 소비 돌아보기" : "이번 달 소비 돌아보기", Ui.REPORT_BG, Ui.REPORT_FG, Ui.REPORT_FG,
                 v -> { reportOffset = reportDefault; open(PAGE_REPORT); }), HOME_GAP);
-        add(homeEntry(new Sumsumi(this, st.prevented == 0 ? Sumsumi.Mood.NORMAL : Sumsumi.Mood.PROUD, true), "이번 달 멈춘 결제",
-                st.prevented == 0 ? "멈춘 결제가 여기 쌓여요" : st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요",
-                Ui.STOP_BG, Ui.STOP_FG, Ui.STOP_FG, v -> open(PAGE_STOPPED)), HOME_GAP);
         add(Ui.sectionHeader(this, "결제 내역", "더보기 ›", v -> open(PAGE_RECORDS)), HOME_GAP);
         LinearLayout recent = recentRecordsCard(recs);
         add(recent, Ui.Space.ROW);
         fitHomeToScreen(recent);
 
         maybeShowReview(recs, now);
+    }
+
+    /** 홈: "오늘 쓸 수 있는 돈" 위에서 숨숨이가 한마디 (상자 없이). 누르면 멈춘 결제 목록. */
+    private View homeSpeech(Stats st) {
+        LinearLayout row = Ui.h(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(new Sumsumi(this, st.prevented == 0 ? Sumsumi.Mood.NORMAL : Sumsumi.Mood.PROUD, true), Ui.square(this, Ui.Size.HEADER_FACE));
+        String msg = st.prevented == 0 ? "멈춘 결제가 생기면 여기서 알려 드릴게요"
+                : "이번 달 " + st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요!";
+        TextView t = Ui.text(this, msg, Ui.Font.BODY, Ui.TEXT, Ui.BOLD);
+        Ui.inlineFill(row, t, Ui.Space.ITEM);
+        Ui.inline(row, Ui.text(this, "›", Ui.Font.HEADING, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
+        row.setOnClickListener(v -> open(PAGE_STOPPED));
+        return row;
     }
 
     /** 홈 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). (서비스명 글자는 없다) */
