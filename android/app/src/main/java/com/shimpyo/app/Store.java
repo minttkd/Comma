@@ -69,12 +69,34 @@ public final class Store {
     }
 
     private Settings loadSettings() {
+        Settings s;
         String raw = prefs.getString("settings", null);
-        if (raw == null) return new Settings();
         try {
-            return fromJson(new JSONObject(raw));
+            s = raw == null ? new Settings() : fromJson(new JSONObject(raw));
         } catch (JSONException e) {
-            return new Settings();
+            s = new Settings();
+        }
+        return withBuildDefaults(s);
+    }
+
+    /**
+     * 개발자가 빌드에 넣은 Claude 키를 쓴다(있으면 저장된 값보다 우선). 대기 시간은 설정 화면에 없으니
+     * 예전 버전이 저장해 둔 값 대신 항상 현재 기본값을 쓴다.
+     */
+    static Settings withBuildDefaults(Settings s) {
+        String key = buildApiKey();
+        if (!key.isEmpty()) s.apiKey = key;
+        s.aiTimeoutMs = new Settings().aiTimeoutMs;
+        return s;
+    }
+
+    /** 빌드에 들어간 키(BuildConfig.CLAUDE_API_KEY). 없거나 읽지 못하면 "". (리플렉션: 렌더링 테스트 모듈에는 BuildConfig가 없다) */
+    static String buildApiKey() {
+        try {
+            Object v = Class.forName("com.shimpyo.app.BuildConfig").getField("CLAUDE_API_KEY").get(null);
+            return v == null ? "" : v.toString().trim();
+        } catch (Throwable t) {
+            return "";
         }
     }
 
@@ -103,6 +125,10 @@ public final class Store {
             o.put("lateWindowDays", s.lateWindowDays);
             o.put("lateCount", s.lateCount);
             o.put("lateResetTs", s.lateResetTs);
+            o.put("reduceTargets", s.reduceTargets);
+            o.put("linkedBank", s.linkedBank);
+            o.put("linkedKind", s.linkedKind);
+            o.put("linkedNumber", s.linkedNumber);
             o.put("apiKey", s.apiKey);
             o.put("model", s.model);
             o.put("aiTimeoutMs", s.aiTimeoutMs);
@@ -140,6 +166,10 @@ public final class Store {
         s.lateCount = o.optInt("lateCount", d.lateCount);
         s.lateResetTs = o.optLong("lateResetTs", d.lateResetTs);
         s.showGuard = o.optBoolean("showGuard", d.showGuard);
+        s.reduceTargets = o.optString("reduceTargets", d.reduceTargets);
+        s.linkedBank = o.optString("linkedBank", d.linkedBank);
+        s.linkedKind = o.optString("linkedKind", d.linkedKind);
+        s.linkedNumber = o.optString("linkedNumber", d.linkedNumber);
         s.apiKey = o.optString("apiKey", d.apiKey);
         s.model = o.optString("model", d.model);
         // 0.3까지의 기본값(claude-haiku-4-5)이 저장돼 있으면 새 기본값으로 옮긴다

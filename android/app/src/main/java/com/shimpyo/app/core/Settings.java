@@ -5,18 +5,23 @@ public class Settings {
     public boolean onboarded = false;
 
     // ---- 소득 · 고정지출 · 식비 예산 (REQ-1~3)
-    public long income = 1_000_000;
+    public long income = 1_100_000;
     /** 급여일 (1~28). */
     public int payday = 25;
     /** 테스트용: 이번 주기 시작일을 직접 지정 (epochDay, -1이면 급여일로 계산). 지정 시 주기는 30일. */
     public long cycleStartOverride = -1;
-    public long rent = 350_000;       // 월세·관리비
+    public long rent = 500_000;       // 월세·관리비
     public long utilities = 50_000;   // 공과금
-    public long phone = 45_000;       // 통신비
-    public long transport = 40_000;   // 교통비
+    public long phone = 30_000;       // 통신비
+    public long transport = 30_000;   // 교통비
     public long subscriptions = 15_000; // 구독료
     public long martBudget = 40_000;
     public long coupangFoodBudget = 60_000;
+
+    // ---- 연결된 계좌 (S02에서 은행 앱으로 연결, 빈 값이면 연결 전)
+    public String linkedBank = "";
+    public String linkedKind = "";
+    public String linkedNumber = "";
 
     // ---- 트리거 수치 (PRD 결정 필요 수치)
     public double k = 2.0;
@@ -35,9 +40,24 @@ public class Settings {
     public long lateResetTs = 0;
 
     // ---- AI
+    /** 리포트 "앞으로 줄이고 싶은 결제"에서 고른 것들 (카테고리 이름 · 야식), '|'로 이어 저장. */
+    public String reduceTargets = "";
+
+    public java.util.List<String> reduceTargetList() {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        if (reduceTargets == null) return l;
+        for (String t : reduceTargets.split("\\|")) if (!t.trim().isEmpty()) l.add(t.trim());
+        return l;
+    }
+
+    public void setReduceTargets(java.util.List<String> l) {
+        reduceTargets = String.join("|", l);
+    }
+
     public String apiKey = "";
     public String model = "claude-haiku-5-5";
-    public int aiTimeoutMs = 2000;
+    /** AI 응답을 기다리는 시간. 넘으면 기본 질문·키워드 판정으로 대체 (모바일 망에서 2초는 빠듯해 3.5초). */
+    public int aiTimeoutMs = 3500;
 
     // ---- 테스트
     /** 0~23이면 현재 시각의 '시'를 이 값으로 간주 (야식 테스트용). -1이면 실제 시각. */

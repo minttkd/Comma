@@ -82,6 +82,15 @@ final class Ui {
     // 홈 요약 타일마다 고유 색 (남아 있을 때 막대 · 아이콘 칸). 다 쓰면 RED. 리포트 카테고리 색과 같은 계열
     static int SAVE_COLOR;     // 남은 여윳돈 (파랑)
     static int FOOD_COLOR;     // 식비 예산 (주황)
+    // main에서 온 색: 홈 숨숨이 말풍선 · 오늘 돈 상태 바탕 · 돌아보기 입구
+    static int SPEECH_BG;      // 숨숨이 말풍선 · 눈에 띄는 초록 (먹색 글씨 대비 9:1)
+    static int TODAY_OK_BG;    // 오늘 쓸 수 있는 돈: 여유
+    static int TODAY_WARN_BG;  // 주의
+    static int TODAY_OVER_BG;  // 초과
+    static int TODAY_WARN_BAR; // 주의일 때 게이지 막대 (신호등 황색)
+    static int TODAY_SUB;      // 그 위 작은 글자 (세 바탕 모두 대비 5:1 이상)
+    static int REPORT_BG;      // 소비 돌아보기 입구 · 연하늘
+    static int REPORT_FG;      // 그 위 글자 (바탕 대비 6:1)
 
     /** 숨숨이 무늬(Motif) 가장 진한 조각의 불투명도. 글자를 가리지 않게 낮게 (밝게 18% · 어둡게 24%). */
     static int MOTIF_ALPHA;
@@ -144,6 +153,14 @@ final class Ui {
         MOTIF_ALPHA = d ? 60 : 46;
         SAVE_COLOR = c(d, "#2A78D6", "#5A9BEA");
         FOOD_COLOR = c(d, "#EB6834", "#EE8456");
+        SPEECH_BG = c(d, "#9ADBA6", "#2F5A3E");
+        TODAY_OK_BG = c(d, "#D3E5D8", "#24382B");
+        TODAY_WARN_BG = c(d, "#F5E2B0", "#45391C");
+        TODAY_OVER_BG = c(d, "#F2CFC9", "#4A2B27");
+        TODAY_WARN_BAR = c(d, "#E07800", "#F0A040");
+        TODAY_SUB = c(d, "#4F5651", "#B4BDB7");
+        REPORT_BG = c(d, "#E9F1FA", "#1F2E3D");
+        REPORT_FG = c(d, "#2D5E91", "#9CC2EA");
         Tone.refresh();
     }
 
@@ -333,6 +350,7 @@ final class Ui {
         static final int LIST_DOT = 8;       // 기록 줄 왼쪽 결과 색 점
         static final int LIST_BAR = 4;       // 기록 줄 왼쪽 결과 색 막대 폭
         static final int APP_ICON = 40;      // 기록 줄 왼쪽 앱 아이콘 (AppIcons) · 계좌 내역 카테고리 아이콘 칸
+        static final int CARD_FACE = 40;     // 숨숨이를 단 입구 · 성과 상자 (main: entryCard · highlightBox)
         static final int CAT_ICON = 32;      // 리포트 카테고리 막대 왼쪽 아이콘 칸
         static final int TILE_ICON = 28;     // 홈 요약 타일 라벨 옆 아이콘 칸
         static final int DEMO_ICON = 28;     // 데모 결제 시나리오 줄 앱 아이콘
@@ -953,6 +971,15 @@ final class Ui {
         return x;
     }
 
+    /** 작은 ✕ 닫기: 머리줄 없이 채팅·제목 옆에 붙인다 (누르는 면적은 패딩으로 확보). */
+    static TextView closeButtonSmall(Context c, View.OnClickListener click) {
+        TextView x = text(c, "✕", Font.LABEL, SUBTLE, BOLD);
+        pad(x, c, Pad.ICON);
+        x.setContentDescription("닫기");
+        x.setOnClickListener(click);
+        return x;
+    }
+
     // ================================================================== 칩 · 태그
 
     /** Chip · Chip/Selected (radius 20, padding 10/16, 15 Medium). */
@@ -963,6 +990,51 @@ final class Ui {
         pad(t, c, Pad.CHIP_H, Pad.CHIP_V);
         if (click != null) t.setOnClickListener(click);
         return pressable(t);
+    }
+
+    /** 개입 화면용 작은 칩 (14 Medium, 안쪽 여백 7/13). 공용 칩(chip)보다 한 단계 작다. */
+    static TextView chipCompact(Context c, String label, View.OnClickListener click) {
+        TextView t = text(c, label, Font.LABEL, TEXT, MEDIUM);
+        t.setGravity(Gravity.CENTER);
+        setChipSelected(c, t, false);
+        pad(t, c, 13, 7);
+        if (click != null) t.setOnClickListener(click);
+        return t;
+    }
+
+    /**
+     * 한글을 낱말(어절) 단위로만 줄바꿈하게 한다: 띄어쓰기 없이 붙은 글자(한글·숫자·괄호) 사이에 줄바꿈 금지 문자(U+2060)를 끼워 넣는다.
+     * 안 하면 "하셨어 / 요.", "17,000 / 원"처럼 낱말 한가운데서 줄이 바뀔 수 있다. 화면에 그릴 글자에만 쓴다.
+     */
+    static String keepAll(String s) {
+        if (s == null || s.length() < 2) return s;
+        StringBuilder b = new StringBuilder(s.length() * 2);
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            b.append(ch);
+            if (i + 1 < s.length() && !Character.isWhitespace(ch) && !Character.isWhitespace(s.charAt(i + 1))) b.append('\u2060');
+        }
+        return b.toString();
+    }
+
+    /** 말풍선 꼬리: 왼쪽(숨숨이 쪽)을 가리키는 작은 삼각형. */
+    static View bubbleTail(Context c, int color) {
+        final int w = dp(c, 9), h = dp(c, 16);
+        View v = new View(c) {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final Path path = new Path();
+            @Override protected void onDraw(Canvas cv) {
+                p.setColor(color);
+                path.reset();
+                path.moveTo(0, getHeight() / 2f);
+                path.lineTo(getWidth(), getHeight() / 2f - h / 2f);
+                path.lineTo(getWidth(), getHeight() / 2f + h / 2f);
+                path.close();
+                cv.drawPath(path, p);
+            }
+        };
+        v.setLayoutParams(new LinearLayout.LayoutParams(w, h));
+        return v;
     }
 
     /** 칩 선택 모양만 바꾼다 (화면을 다시 그리지 않고 고를 때). */
@@ -1263,6 +1335,29 @@ final class Ui {
         return b;
     }
 
+    /** 누르는 입구 카드 (홈 "소비 돌아보기"): 연하늘 상자(아래 연초록 "이번 달 멈춘 결제"와 구분), 왼쪽 숨숨이 · 제목, 오른쪽 →. */
+    static LinearLayout entryCard(Context c, View lead, String title, View.OnClickListener click) {
+        LinearLayout b = tintBox(c, REPORT_BG, Pad.BOX_H, Pad.BOX_V);
+        b.setOrientation(LinearLayout.HORIZONTAL);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lp = square(c, Size.CARD_FACE);
+        lp.rightMargin = dp(c, Space.ROW);
+        b.addView(lead, lp);
+        b.addView(text(c, title, Font.BUTTON, REPORT_FG, BOLD), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        inline(b, text(c, "→", Font.HEADING, REPORT_FG, BOLD), Space.ITEM);
+        b.setOnClickListener(click);
+        return b;
+    }
+
+    /** 성과 상자 + 왼쪽 숨숨이 (홈 이번 달 쉼표). */
+    static LinearLayout highlightBox(Context c, Sumsumi.Mood mood, String label, String value, View.OnClickListener click) {
+        LinearLayout b = highlightBox(c, label, value, click);
+        LinearLayout.LayoutParams lp = square(c, Size.CARD_FACE);
+        lp.rightMargin = dp(c, Space.ITEM);
+        b.addView(new Sumsumi(c, mood, true), 0, lp);
+        return b;
+    }
+
     /** 연초록 안내 한 줄 (radius·글자는 자리마다 Figma 값이 달라 인자로 받는다). */
     static TextView tintNote(Context c, String s, float sp, int fg, int radius, int padH, int padV) {
         TextView t = text(c, s, sp, fg, MEDIUM);
@@ -1339,7 +1434,7 @@ final class Ui {
         LinearLayout b = v(c);
         b.setBackground(corners(c, FILL, Radius.BAR, Radius.CARD, Radius.CARD, Radius.CARD));
         pad(b, c, Pad.BUBBLE_H, Pad.BUBBLE_AI_V);
-        b.addView(text(c, "쉼표", Font.CAPTION, BRAND, MEDIUM));
+        b.addView(text(c, "숨숨이", Font.CAPTION, BRAND, MEDIUM));
         stack(b, text(c, question, Font.BODY, TEXT, MEDIUM), Space.LINE);
         if (faded) b.setAlpha(0.6f);
         LinearLayout row = h(c);
@@ -1376,7 +1471,7 @@ final class Ui {
         LinearLayout row = h(c);
         row.setGravity(Gravity.TOP);
         row.addView(avatar(c), square(c, Size.AVATAR));
-        TextView b = text(c, question, Font.BODY, TEXT, MEDIUM);
+        TextView b = text(c, keepAll(question), Font.BODY, TEXT, MEDIUM);
         b.setBackground(corners(c, bg, Radius.BAR, Radius.CARD, Radius.CARD, Radius.CARD));
         pad(b, c, Pad.BUBBLE_H, Pad.BUBBLE_AI_V);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 276f);
@@ -1453,7 +1548,11 @@ final class Ui {
     /** 20dp 체크 상자 + 문구 (Figma S02). */
     static LinearLayout checkRow(Context c, String label, boolean checked, View.OnClickListener click) {
         LinearLayout r = h(c);
-        View box = new View(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        // 체크 상자: 켜지면 먹색 바탕 + 흰 체크 표시, 꺼지면 테두리만
+        TextView box = text(c, checked ? "✓" : "", 14, WHITE, BOLD);
+        box.setGravity(Gravity.CENTER);
+        box.setIncludeFontPadding(false);
         box.setBackground(checked ? round(c, BRAND, Radius.CHECK) : roundStroke(c, WHITE, Radius.CHECK, LINE, Size.STROKE_STRONG));
         r.addView(box, square(c, Size.CHECKBOX));
         inlineFill(r, text(c, label, Font.BODY, TEXT, REGULAR), Space.ROW);
@@ -1618,5 +1717,46 @@ final class Ui {
         v.setTranslationY(dp(v.getContext(), Motion.ENTER_RISE));
         v.animate().alpha(1f).translationY(0f).setDuration(Motion.ENTER)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
+    // ================================================================== 귀여운 글꼴 · 화살표
+
+    private static android.graphics.Typeface cute;
+
+    /** 귀여운 글꼴 (Jua, SIL OFL · assets/fonts). 홈 입구 칸 글자에 쓴다. 못 읽으면 기본 굵은 글꼴. */
+    static android.graphics.Typeface cuteFont(Context c) {
+        if (cute == null) {
+            try {
+                cute = android.graphics.Typeface.createFromAsset(c.getAssets(), "fonts/jua.ttf");
+            } catch (RuntimeException e) {
+                cute = android.graphics.Typeface.DEFAULT_BOLD;
+            }
+        }
+        return cute;
+    }
+
+    /** 오른쪽 화살표 (선으로 그려 칸 위아래 가운데에 정확히 놓인다). */
+    static View arrow(Context c, int color) {
+        return new View(c) {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            {
+                p.setColor(color);
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                setContentDescription("이동");
+            }
+
+            @Override
+            protected void onDraw(android.graphics.Canvas cv) {
+                float w = getWidth(), h = getHeight(), cy = h / 2f;
+                float sw = Math.max(2f, w * 0.11f);
+                p.setStrokeWidth(sw);
+                float l = w * 0.14f, r = w * 0.86f, head = w * 0.30f;
+                cv.drawLine(l, cy, r, cy, p);
+                cv.drawLine(r - head, cy - head, r, cy, p);
+                cv.drawLine(r - head, cy + head, r, cy, p);
+            }
+        };
     }
 }

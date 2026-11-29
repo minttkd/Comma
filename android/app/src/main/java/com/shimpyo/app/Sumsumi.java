@@ -38,15 +38,15 @@ final class Sumsumi extends View {
     static final String STAR = "M0 -10 L2.6 -2.6 L10 0 L2.6 2.6 L0 10 L-2.6 2.6 L-10 0 L-2.6 -2.6 Z";
 
     /** 전체 판 (발 그림자 · 반짝이까지) */
-    private static final RectF FULL = new RectF(0, 30, 220, 226);
-    /** 작은 얼굴용: 잎 끝부터 발까지 */
-    private static final RectF COMPACT = new RectF(24, 34, 176, 214);
+    private static final RectF FULL = new RectF(0, 14, 220, 226);
+    /** 작은 얼굴용: 잎 끝(y≈19)부터 발까지. 위를 넉넉히 잡아 잎 끝이 잘리지 않게 한다. */
+    private static final RectF COMPACT = new RectF(24, 14, 176, 214);
 
     /** 손에 든 소품 (리포트 입구: 가장 많이 쓴 카테고리). */
     enum Prop { NONE, DRUMSTICK, SUNGLASSES, BOX, CARROT, FORK }
 
     /** 소품이 몸 오른쪽으로 삐져나오니 판을 넓힌다. */
-    private static final RectF PROP_COMPACT = new RectF(22, 30, 216, 220);
+    private static final RectF PROP_COMPACT = new RectF(22, 14, 216, 220);
     private static final int MEAT = Color.parseColor("#C98A4B");
     private static final int CARDBOARD = Color.parseColor("#D9B48A");
     private static final int TAPE = Color.parseColor("#EFD9BC");

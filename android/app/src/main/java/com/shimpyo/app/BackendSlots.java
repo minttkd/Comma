@@ -11,20 +11,25 @@ import java.util.List;
  * 화면 코드는 이 객체에서만 값을 읽는다. 백엔드(계좌 연동, 알림 권한 확인 등)가 생기면
  * load() 안에서 받아 온 값으로 필드를 채우면 되고, 화면 코드는 고칠 필요가 없다.
  *
- * 지금 값은 PRD의 데모 시나리오(수입 100만 원 = 용돈 60만 + 과외비 40만)에 맞춘 Mock이다.
+ * 지금 값은 PRD의 데모 시나리오(수입 110만 원 = 용돈 60만 + 알바비 50만)에 맞춘 Mock이다.
  * 예산·기록처럼 이미 Store / core 에서 오는 값은 여기 두지 않는다.
  */
 final class BackendSlots {
 
-    /** 연결된 계좌 (S02 "연결된 계좌" 카드). */
+    /** 연결된 계좌 (S02 "연결된 계좌" 카드). S02에서 은행을 고르고 은행 앱 연결 화면에서 동의하면 채워진다. */
     static final class Account {
-        String bank = "쉼표은행";
-        String kind = "입출금";
+        String bank;                      // Banks.Bank.name
+        String kind = "입출금 통장";
         String maskedNumber = "****1234";
-        boolean demo = true;              // true면 이름 뒤에 "(데모)"를 붙인다
+
+        Account(String bank, String kind, String maskedNumber) {
+            this.bank = bank;
+            this.kind = kind;
+            this.maskedNumber = maskedNumber;
+        }
 
         String displayName() {
-            return bank + " " + kind + " " + maskedNumber + (demo ? " (데모)" : "");
+            return bank + " " + kind + " " + maskedNumber;
         }
     }
 
@@ -41,14 +46,14 @@ final class BackendSlots {
 
     // ------------------------------------------------------------------ 백엔드가 채울 값
 
-    /** 연결된 계좌. 연결 전이면 null. */
-    Account account = new Account();
+    /** 연결된 계좌. 연결 전이면 null (S02가 은행 고르기 격자를 보여 준다). */
+    Account account = null;
 
     /** 정기 수입 내역. 합계가 설정의 월 수입과 같을 때만 화면에 내역을 보여 준다. */
     List<IncomeSource> incomeSources = new ArrayList<>();
 
-    /** 정기 수입이 몇 개월 연속 같은 날 들어왔는지. */
-    int incomeStreakMonths = 6;
+    /** 정기 수입을 찾을 때 보는 기간이자, 같은 날 연속으로 들어온 개월 수 (최근 3개월). */
+    int incomeStreakMonths = 3;
 
     /** 알림 권한 허용 여부 (S01 "알림" 줄의 ✓). 알림 기능이 생기면 실제 값으로. */
     boolean notificationAllowed = false;
@@ -64,7 +69,7 @@ final class BackendSlots {
 
     BackendSlots() {
         incomeSources.add(new IncomeSource("용돈", 600_000));
-        incomeSources.add(new IncomeSource("과외비", 400_000));
+        incomeSources.add(new IncomeSource("알바비", 500_000));
     }
 
     // ------------------------------------------------------------------ 불러오기

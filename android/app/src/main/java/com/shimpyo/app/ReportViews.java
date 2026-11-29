@@ -60,6 +60,10 @@ final class ReportViews {
     static final class Data {
         Settings settings;
         LocalDate cycleStart, cycleEnd, today;
+        /** 화면에 쓰는 주기 이름: 지금 주기면 "이번 달", 지난 주기면 "10월"처럼 (급여일 주기가 시작한 달). */
+        String period = "이번 달";
+        /** 지금 진행 중인 주기인지 (아니면 끝난 지난 주기). */
+        boolean current = true;
         /** 이번 주기 식비 실측: 마트(계좌 내역) · 쿠팡 식료품. */
         long martSpent, coupangFoodSpent;
         /** 실제로 돈이 나간 기록 전체 (카테고리별 지출), 최근 순. */
@@ -76,13 +80,19 @@ final class ReportViews {
         int lateCount;
 
         static Data of(Settings s, List<Record> records, long now, ZoneId zone) {
-            Data d = new Data();
             LocalDate today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate();
-            LocalDate[] cycle = BudgetEngine.cycle(s, today);
+            return of(s, records, cycleAt(s, today, 0), today, zone);
+        }
+
+        /** 주기 하나(cycleAt으로 고른 달)의 기록. 끝난 주기면 오늘 대신 그 주기 마지막 날 기준으로 센다. */
+        static Data of(Settings s, List<Record> records, LocalDate[] cycle, LocalDate today, ZoneId zone) {
+            Data d = new Data();
             d.settings = s;
             d.cycleStart = cycle[0];
             d.cycleEnd = cycle[1];
-            d.today = today;
+            d.current = today.isBefore(cycle[1]);
+            d.today = d.current ? today : cycle[1].minusDays(1);
+            d.period = d.current ? "이번 달" : cycle[0].getMonthValue() + "월";
             for (Record r : records) {
                 LocalDate day = Instant.ofEpochMilli(r.ts).atZone(zone).toLocalDate();
                 if (day.isBefore(cycle[0]) || !day.isBefore(cycle[1])) continue;
@@ -106,6 +116,32 @@ final class ReportViews {
             Collections.sort(d.stoppedList, (a, b) -> Long.compare(b.amount, a.amount));
             return d;
         }
+    }
+
+    // ================================================================== 달 고르기 (main 리포트의 ‹ 10월 › 넘기기)
+
+    /** 오늘이 든 급여 주기에서 offset만큼 앞선 주기 (0 이번 달, -1 지난달 …). [시작, 끝) */
+    static LocalDate[] cycleAt(Settings s, LocalDate today, int offset) {
+        LocalDate[] c = BudgetEngine.cycle(s, today);
+        for (int i = 0; i < -offset; i++) {
+            LocalDate start = s.cycleStartOverride >= 0 ? c[0].minusDays(30) : c[0].minusMonths(1);
+            c = new LocalDate[]{start, c[0]};
+        }
+        return c;
+    }
+
+    /** 리포트를 처음 열 때 보여 줄 주기 (main과 같은 기준): 지난달 기록이 있으면 지난달, 없으면(첫 달) 이번 달. 이번 달은 › 로 본다. */
+    static int defaultOffset(Settings s, List<Record> records, LocalDate today, ZoneId zone) {
+        Data prev = Data.of(s, records, cycleAt(s, today, -1), today, zone);
+        return prev.spent.isEmpty() && prev.talked.isEmpty() ? 0 : -1;
+    }
+
+    /** 이 주기보다 앞선 기록이 있으면 더 거슬러 볼 수 있다. */
+    static boolean hasEarlier(List<Record> records, LocalDate[] cycle, ZoneId zone) {
+        for (Record r : records) {
+            if (Instant.ofEpochMilli(r.ts).atZone(zone).toLocalDate().isBefore(cycle[0])) return true;
+        }
+        return false;
     }
 
     // ================================================================== 카테고리
@@ -239,9 +275,14 @@ final class ReportViews {
 
     /** 홈 리포트 입구 왼쪽의 작은 원그래프: 이번 주기 결제를 카테고리 색으로. 결제가 없으면 회색 고리. */
     static View miniPie(Context c, Settings s, List<Record> records, long now, ZoneId zone) {
-        List<Slice> sl = slices(categories(Data.of(s, records, now, zone).spent));
+        return miniPie(c, Data.of(s, records, now, zone));
+    }
+
+    /** 리포트가 처음 보여 줄 달(Data)의 결제로 그린 작은 원그래프. */
+    static View miniPie(Context c, Data d) {
+        List<Slice> sl = slices(categories(d.spent));
         MiniPie v = new MiniPie(c, sl);
-        v.setContentDescription(sl.isEmpty() ? "이번 달 결제 없음" : "이번 달 가장 많이 쓴 곳 " + sl.get(0).name);
+        v.setContentDescription(sl.isEmpty() ? d.period + " 결제 없음" : d.period + " 가장 많이 쓴 곳 " + sl.get(0).name);
         return v;
     }
 
@@ -874,7 +915,7 @@ final class ReportViews {
     private static View regretHero(Context c, Data d) {
         long total = sum(d.spent), reg = sum(d.regretted);
         if (total == 0) {
-            return Ui.heroSentence(c, "이번 달 결제", "아직 이번 달\n결제 기록이 없어요",
+            return Ui.heroSentence(c, d.period + " 결제", "아직 " + d.period + "\n결제 기록이 없어요",
                     "결제하면 무엇에 썼고 무엇을 후회했는지 모아서 보여 드려요");
         }
         int pct = Math.round(reg * 100f / total);
@@ -888,7 +929,7 @@ final class ReportViews {
         Sumsumi face = new Sumsumi(c, reg == 0 ? Sumsumi.Mood.PROUD : pct >= 50 ? Sumsumi.Mood.WORRIED : Sumsumi.Mood.OKAY, true)
                 .prop(cats.isEmpty() ? Sumsumi.Prop.NONE : Sumsumi.propFor(cats.get(0).cat));
         face.setContentDescription("숨숨이, 가장 많이 쓴 곳: " + (cats.isEmpty() ? "없음" : cats.get(0).cat.name));
-        return Ui.heroSentenceFace(c, face, "이번 달 결제 vs 후회", sentence,
+        return Ui.heroSentenceFace(c, face, d.period + " 결제 vs 후회", sentence,
                 "다음 날 '후회돼요'라고 답한 결제 기준이에요. 아직 돌아보지 않은 결제는 '그 밖의 결제'에 들어가요.",
                 meter,
                 Ui.heroRow(c, "후회", Ui.Tone.DANGER, "후회한 결제 " + d.regretted.size() + "건", Money.won(reg) + " · " + pct + "%"),
@@ -1011,7 +1052,7 @@ final class ReportViews {
     static void historyPage(Context c, LinearLayout out, Data d, ZoneId zone) {
         Map<Value, ValueGroup> groups = valueGroups(d);
         LinearLayout summary = Ui.card(c);
-        summary.addView(Ui.cardHeader(c, "이번 달 내 기준", null, null, null), Ui.fillW());
+        summary.addView(Ui.cardHeader(c, d.period + " 내 기준", null, null, null), Ui.fillW());
         historySummary(c, summary, d, groups);
         Ui.stack(out, summary, Ui.Space.BLOCK);
         if (!groups.isEmpty()) Ui.stack(out, valuesCard(c, groups), Ui.Space.BLOCK);
@@ -1031,16 +1072,16 @@ final class ReportViews {
         long total = sum(list), all = sum(d.spent);
 
         LinearLayout top = Ui.card(c);
-        top.addView(Ui.caption(c, regret ? "다음 날 '후회돼요'라고 답한 결제" : "이번 달 결제"));
+        top.addView(Ui.caption(c, regret ? "다음 날 '후회돼요'라고 답한 결제" : d.period + " 결제"));
         Ui.stack(top, Ui.countUp(Ui.text(c, "", Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), total, Money::won), Ui.Space.LINE);
         String sub = regret
-                ? list.size() + "건 · 이번 달 결제 " + Money.won(all) + "의 " + (all == 0 ? 0 : Math.round(total * 100f / all)) + "%"
+                ? list.size() + "건 · " + d.period + " 결제 " + Money.won(all) + "의 " + (all == 0 ? 0 : Math.round(total * 100f / all)) + "%"
                 : list.size() + "건 · 계좌 내역과 쉼표가 본 결제를 합쳤어요";
         Ui.stack(top, Ui.meta(c, sub), Ui.Space.TEXT);
         Ui.stack(out, top, Ui.Space.BLOCK);
 
         if (list.isEmpty()) {
-            Ui.stack(out, Ui.tintNote(c, regret ? "아직 후회한 결제가 없어요. 결제 다음 날 돌아본 답이 여기 모여요." : "아직 이번 달 결제가 없어요.",
+            Ui.stack(out, Ui.tintNote(c, regret ? "아직 후회한 결제가 없어요. 결제 다음 날 돌아본 답이 여기 모여요." : "아직 " + d.period + " 결제가 없어요.",
                     Ui.Font.CAPTION, Ui.BRAND, Ui.Radius.INPUT, Ui.Pad.FOOD_NOTE_H, Ui.Pad.FOOD_NOTE_V), Ui.Space.BLOCK);
             return;
         }
@@ -1095,7 +1136,7 @@ final class ReportViews {
             if (a.known()) Ui.stack(row, new DiffBar(c, a.diff() / (float) maxAbs), Ui.Space.TIGHT);
             String sub = a.paced
                     ? "오늘까지 평균 속도 " + Money.won(a.expected) + " · 실제 " + Money.won(a.actual) + " (한 달 " + Money.won(a.average) + ")"
-                    : "평균 " + Money.won(a.average) + (a.known() ? " · 이번 달 " + Money.won(a.actual) : "");
+                    : "평균 " + Money.won(a.average) + (a.known() ? " · " + d.period + " " + Money.won(a.actual) : "");
             Ui.stack(row, Ui.meta(c, sub), Ui.Space.LINE);
             Ui.stack(card, row, Ui.Space.BLOCK);
         }
@@ -1181,7 +1222,7 @@ final class ReportViews {
         List<Value> bad = pick(groups, false);
         for (Value v : bad) if (!v.nextChip.isEmpty()) options.add(v.nextChip);
         if (!options.contains(Value.MOOD.nextChip)) options.add(Value.MOOD.nextChip);
-        options.add(d.lateCount > 0 ? "야식 (이번 달 " + d.lateCount + "번)" : "야식");
+        options.add(d.lateCount > 0 ? "야식 (" + d.period + " " + d.lateCount + "번)" : "야식");
         options.add("큰 금액 쇼핑");
         options.add("지금이 좋아요");
 
@@ -1189,7 +1230,7 @@ final class ReportViews {
         box.addView(Ui.text(c, "다음 달엔", Ui.Font.CAPTION, Ui.GREEN, Ui.BOLD));
         Ui.stack(box, Ui.text(c, "어떤 결제를 줄이고 싶어요?", Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
         if (!bad.isEmpty()) {
-            Ui.stack(box, Ui.text(c, "이번 달 후회가 남은 것부터 보여 드려요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.LINE);
+            Ui.stack(box, Ui.text(c, d.period + " 후회가 남은 것부터 보여 드려요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.LINE);
         }
         TextView reply = Ui.text(c, "", Ui.Font.BODY, Ui.GREEN, Ui.BOLD);
         reply.setVisibility(View.GONE);

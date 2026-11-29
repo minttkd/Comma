@@ -47,12 +47,12 @@ public final class QuestionTemplates {
     public static List<String> lightChips(Evaluation e, PaymentAttempt a) {
         List<String> c = new ArrayList<>();
         if (e.has(Trigger.LATE_NIGHT) && e.onlyPattern()) {
-            c.add("진짜 배고파요");
+            c.add("끼니 대신이에요");
             c.add("습관처럼 시켰어요");
             c.add("공부하느라요");
             c.add("약속이 있어요");
         } else if (a.app == TargetApp.BAEMIN) {
-            c.add("끼니 대용이에요");
+            c.add("끼니 대신이에요");
             c.add("약속이 있어요");
             c.add("습관처럼 시켰어요");
             c.add("그냥 먹고 싶어요");
@@ -114,6 +114,12 @@ public final class QuestionTemplates {
         return "미래의 나";
     }
 
+    /** 첫 질문 앞에 붙이는 "이 결제면 오늘 한도를 17,000원 넘어요. " (재정 위험일 때만). */
+    public static String limitPrefix(Evaluation e) {
+        if (!e.has(Trigger.FIN_RISK)) return "";
+        return "이 결제면 오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. ";
+    }
+
     public static Question build(Evaluation e, PaymentAttempt a, int index, History h) {
         String type = typeFor(e, index);
         int total = e.intensity.questions;
@@ -124,15 +130,14 @@ public final class QuestionTemplates {
         Question q;
         switch (type) {
             case "필요vs욕구": {
-                String prefix = "";
-                if (total == 2 && e.has(Trigger.FIN_RISK)) prefix = "이 결제면 오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. ";
+                String prefix = limitPrefix(e);
                 if (baemin) {
                     if (e.intensity == Intensity.STRONG && e.has(Trigger.HIGH_AMOUNT)) {
-                        q = new Question(type, Money.won(a.amount) + "짜리 주문이에요. 오늘 특별한 날이에요?",
+                        q = new Question(type, prefix + Money.won(a.amount) + "짜리 주문이에요. 오늘 특별한 날이에요?",
                                 new Chip("특별한 날이에요"), new Chip("그냥 먹고 싶어요"), new Chip("잘 모르겠어요"));
                     } else {
-                        q = new Question(type, prefix + "지금 배가 고픈 거예요, 그냥 당기는 거예요?",
-                                new Chip("배가 고파요"), new Chip("그냥 당겨요"), new Chip("잘 모르겠어요"));
+                        q = new Question(type, prefix + "지금 끼니 대신인 거예요, 그냥 당기는 거예요?",
+                                new Chip("끼니 대신이에요"), new Chip("그냥 당겨요"), new Chip("잘 모르겠어요"));
                     }
                 } else if (a.judgment == Judgment.NEED) {
                     q = new Question(type, prefix + "지금 쓰던 건 어떤 상태예요?",
@@ -201,6 +206,28 @@ public final class QuestionTemplates {
         }
         if (!hasStop) q.chips.add(new Chip("이번엔 미룰게요", Decision.STOP));
         if (!hasBuy) q.chips.add(new Chip(baemin ? "그래도 시킬래요" : "그래도 살래요", Decision.BUY));
+    }
+
+    /**
+     * 결정 단계의 "내 답 정리 + 추천 방향" 기본 문장 (AI가 없거나 늦을 때). [0]=정리, [1]=추천.
+     * 추천은 오늘 한도·여윳돈 같은 계산값만 근거로 삼고, 결정은 사용자에게 남긴다.
+     */
+    public static String[] fallbackSummary(Evaluation e, PaymentAttempt a, List<String> answers) {
+        StringBuilder sum = new StringBuilder();
+        for (int i = 0; i < answers.size(); i++) {
+            if (i > 0) sum.append(", ");
+            sum.append('\'').append(answers.get(i)).append('\'');
+        }
+        String summary = answers.isEmpty() ? "아직 답이 없어요." : sum + "라고 답해 주셨어요.";
+        String advice;
+        if (e.has(Trigger.FIN_RISK) && e.overLimit > 0) {
+            advice = "오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. 오늘은 미루고 내일 다시 생각해 보는 쪽을 추천해요.";
+        } else if (e.zeroOrBelow || e.remainingAfter <= 0) {
+            advice = "이번 달 여윳돈이 빠듯해요. 꼭 필요한 게 아니라면 미루는 쪽을 추천해요.";
+        } else {
+            advice = "오늘 한도 안이에요. 필요한 거라면 괜찮고, 확신이 없다면 하루만 미뤄 봐도 좋아요.";
+        }
+        return new String[]{summary, advice};
     }
 
     /** 직접 입력한 답에서 결정을 추정한다 (마지막 질문용). */

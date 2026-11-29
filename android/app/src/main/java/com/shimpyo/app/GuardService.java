@@ -267,7 +267,7 @@ public class GuardService extends AccessibilityService implements OverlayControl
             store.log("개입 없음 → 결제 버튼 터치를 그대로 전달");
         } else {
             store.log("터치 전달 실패 → 결제 버튼을 한 번 더 누르도록 안내");
-            overlay.toast("결제 버튼을 한 번 더 눌러 주세요", "쉼표 확인은 끝났어요");
+            overlay.toast("결제 버튼을 한 번 더 눌러 주세요", "확인은 끝났어요");
         }
     }
 
@@ -297,7 +297,7 @@ public class GuardService extends AccessibilityService implements OverlayControl
         if (now - s.lastSyncTs > SYNC_CACHE_MS) {
             s.lastSyncTs = now;
             store.saveSettings(s);
-            store.log(app.label + " 실행 → 계좌 동기화(Mock), 캐시 1시간");
+            store.log(app.label + " 실행 → 계좌 동기화, 캐시 1시간");
         }
     }
 
@@ -381,7 +381,13 @@ public class GuardService extends AccessibilityService implements OverlayControl
         }
         store.log("개입 · " + judged + " · " + e.triggers + " → " + e.intensity.label
                 + (e.notes.isEmpty() ? "" : " (" + String.join(", ", e.notes) + ")"));
-        if (e.intensity.questions > 1) s.questions.add(buildQuestion(st, s, 0));
+        if (e.intensity.questions > 1) {
+            s.questions.add(buildQuestion(st, s, 0));
+        } else if (ai || a.app == TargetApp.BAEMIN) {
+            // 가벼움: 이유 칩도 AI가 상황에 맞게 (판정이 실패했으면 망이 안 되는 것이니 기다리지 않고 기본 칩)
+            s.lightChips = ClaudeClient.lightChips(st, s, history(s));
+            if (s.lightChips == null && st.hasApiKey()) store.log("AI 칩 실패/지연 → 기본 칩 (" + ClaudeClient.lastError + ")");
+        }
         main.post(() -> {
             if (session != s) return;
             s.state = Session.State.ACTIVE;
@@ -544,10 +550,10 @@ public class GuardService extends AccessibilityService implements OverlayControl
         overlay.hideGuard();
         performGlobalAction(GLOBAL_ACTION_BACK);
         Stats st = Stats.of(store.settings(), store.records(), System.currentTimeMillis(), zone);
-        String l1 = Money.won(s.attempt.amount) + ", 쉼표 찍었어요";
-        String l2 = "이번 달 " + st.prevented + "번 · " + Money.won(st.preventedSum) + " 아꼈어요";
+        String l1 = Money.won(s.attempt.amount) + " 결제를 멈췄어요";
+        String l2 = "정말 잘했어요! 쉼표를 한 번 찍었네요";
         main.postDelayed(() -> overlay.toast(l1, l2), 400);
-        store.log("그만둘게요 → 방지 실적 (" + r.stoppedAt + "번째 질문에서)");
+        store.log("그만둘게요 → 안 샀어요 (" + r.stoppedAt + "번째 질문에서)");
     }
 
     @Override
@@ -561,7 +567,7 @@ public class GuardService extends AccessibilityService implements OverlayControl
         resetLateIfNeeded(s);
         overlay.hide();
         afterAllowed(s);
-        store.log("이유 칩 '" + chip + "' → 이유 선택 결제 (결제 진행 허용)");
+        store.log("이유 칩 '" + chip + "' → 이유 있어 샀어요 (결제 진행 허용)");
     }
 
     @Override
@@ -573,7 +579,7 @@ public class GuardService extends AccessibilityService implements OverlayControl
         resetLateIfNeeded(s);
         overlay.hide();
         afterAllowed(s);
-        store.log("그래도 살게요 → 숙고 후 결제 (결제 진행 허용)");
+        store.log("그래도 살게요 → 고민하고 샀어요 (결제 진행 허용)");
     }
 
     @Override
@@ -589,12 +595,29 @@ public class GuardService extends AccessibilityService implements OverlayControl
     /** 질문이 끝나 결제를 허용했다. 가드를 내리고 사용자가 직접 결제 버튼을 다시 누르게 한다. */
     private void afterAllowed(Session s) {
         overlay.hideGuard();
-        if (s.forwardTap) main.postDelayed(() -> overlay.toast("결제 버튼을 한 번 더 눌러 주세요", "쉼표 질문은 끝났어요"), 300);
+        if (s.forwardTap) main.postDelayed(() -> overlay.toast("결제 버튼을 한 번 더 눌러 주세요", "질문은 끝났어요"), 300);
     }
 
     @Override
     public void requestNext(Session s) {
         Settings st = store.settings();
+        if (s.inDecisionStep()) { // 결정 단계: 답을 정리하고 추천 방향을 붙인다
+            worker.execute(() -> {
+                String[] r = ClaudeClient.summarize(st, s, history(s));
+                if (r == null) {
+                    if (st.hasApiKey()) store.log("AI 정리 실패/지연 → 기본 문장 (" + ClaudeClient.lastError + ")");
+                    r = QuestionTemplates.fallbackSummary(s.eval, s.attempt, s.answers);
+                }
+                String[] fin = r;
+                main.post(() -> {
+                    s.summaryText = fin[0];
+                    s.adviceText = fin[1];
+                    s.summaryLoading = false;
+                    if (overlay.current() == s && overlay.isShowing()) overlay.render();
+                });
+            });
+            return;
+        }
         int index = s.index;
         worker.execute(() -> {
             Question q = buildQuestion(st, s, index);

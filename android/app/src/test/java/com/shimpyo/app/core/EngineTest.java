@@ -36,7 +36,7 @@ public class EngineTest {
         return LocalDateTime.of(TODAY.minusDays(d), java.time.LocalTime.of(hour, 0)).atZone(Z).toInstant().toEpochMilli();
     }
 
-    /** 주기 10일째로 맞추고, 어제까지 여윳돈 120,000원을 쓴 상태. */
+    /** 주기 10일째로 맞추고, 어제까지 여윳돈 95,000원을 쓴 상태 (여윳돈 37.5만 = 110만 − 고정 62.5만 − 식비 10만). */
     static Settings settings() {
         Settings s = new Settings();
         s.cycleStartOverride = TODAY.minusDays(10).toEpochDay();
@@ -47,7 +47,7 @@ public class EngineTest {
         List<Record> list = new ArrayList<>();
         Record past = new Record();
         past.ts = daysAgo(1, 12);
-        past.amount = past.discretionary = 120_000;
+        past.amount = past.discretionary = 95_000;
         past.outcome = Outcome.SYNC;
         past.title = "이번 주기 지출";
         list.add(past);
@@ -86,7 +86,7 @@ public class EngineTest {
     @Test
     public void budgetBaseline() {
         BudgetEngine.State b = BudgetEngine.compute(settings(), base(true), at(19, 0), Z);
-        assertEquals(400_000, b.monthly);
+        assertEquals(375_000, b.monthly);
         assertEquals(30, b.cycleDays);
         assertEquals(20, b.daysLeft);
         assertEquals(14_000, b.limit);
@@ -450,5 +450,29 @@ public class EngineTest {
         assertTrue(b.startsWith("아까는 멈추셨어요") && b.contains("주문"));
         assertTrue(c.startsWith("아까는 멈추셨어요") && c.contains("결제"));
         assertFalse(b.contains("안 돼") || c.contains("안 돼"));
+    }
+
+    @Test
+    public void fallbackSummaryOverLimitRecommendsWaitingWithGivenNumbers() {
+        // 오늘 한도 14,000원인데 23,000원 치킨 → 한도 9,000원 초과 (기본 시나리오)
+        List<Record> recs = base(false);
+        PaymentAttempt a = attempt(TargetApp.BAEMIN, 23_000, "교촌 허니콤보", null, false);
+        Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(19, 0), Z, 0);
+        assertTrue(e.overLimit > 0);
+        String[] r = QuestionTemplates.fallbackSummary(e, a, java.util.Arrays.asList("그냥 당겨요", "잘 모르겠어요"));
+        assertEquals("'그냥 당겨요', '잘 모르겠어요'라고 답해 주셨어요.", r[0]);
+        assertTrue(r[1].contains(Money.won(e.overLimit)));
+        assertTrue(r[1].contains("미루"));
+        assertFalse(r[1].contains("충동"));
+    }
+
+    @Test
+    public void fallbackSummaryWithinLimitLeavesDecisionToUser() {
+        List<Record> recs = base(false);
+        PaymentAttempt a = attempt(TargetApp.COUPANG, 5_000, "물티슈", null, false);
+        Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(14, 0), Z, 0);
+        String[] r = QuestionTemplates.fallbackSummary(e, a, java.util.Arrays.asList("다 떨어졌어요"));
+        assertTrue(r[1].contains("한도 안"));
+        assertFalse(r[1].contains("넘어요"));
     }
 }

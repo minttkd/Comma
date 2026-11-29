@@ -4,7 +4,7 @@ import com.shimpyo.app.core.Enums.Judgment;
 import com.shimpyo.app.core.Enums.TargetApp;
 
 /**
- * AI 판정이 없거나 2초 안에 오지 않을 때 쓰는 키워드 판정.
+ * AI 판정이 없거나 제한 시간(Settings.aiTimeoutMs) 안에 오지 않을 때 쓰는 키워드 판정.
  * 판정이 애매하면 '애매'로 둔다 (REQ-6: 응답 실패 시 애매로 간주).
  */
 public final class KeywordJudge {

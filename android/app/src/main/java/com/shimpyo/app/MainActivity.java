@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings.Secure;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -57,9 +56,9 @@ public class MainActivity extends Activity {
     private static final int PAGE_DEV_RECORD = 6;
 
     // 온보딩 단계 (0이면 온보딩이 끝난 상태)
-    private static final int ONBOARD_DONE = 0, ONBOARD_PERMISSION = 1, ONBOARD_INCOME = 2, ONBOARD_BUDGET = 3;
+    private static final int ONBOARD_DONE = 0, ONBOARD_WELCOME = 1, ONBOARD_PERMISSION = 2, ONBOARD_INCOME = 3, ONBOARD_BUDGET = 4;
 
-    private static final int HOME_RECENT_COUNT = 5;   // 홈 최근 기록 개수
+    private static final int HOME_RECENT_COUNT = 2;   // 홈 최근 기록 개수 (2칸 고정)
     private static final int DEMO_PREVIEW_COUNT = 3;  // 홈 데모 카드에 처음 보이는 개수
     private static final int LOG_COUNT = 40;          // 설정 감지 로그 개수
     private static final int SCREEN_TEXT_MAX = 2500;  // 설정 화면 텍스트 최대 글자
@@ -118,10 +117,11 @@ public class MainActivity extends Activity {
             }
         }
     }
-    private boolean bankConsent = true;
-    private boolean cycleConsent = true;
+    private boolean cycleConsent = false; // 급여일 기준 예산 주기: 눌러서 켜는 선택 항목
     private boolean showAllDemos = false;
     private boolean reviewDismissed = false;
+    /** 리포트에서 보고 있는 급여 주기 (0 이번 달, -1 지난달 …). 입구에서 열 때 기본값으로 맞춘다. */
+    private int reportOffset = -1;
 
     /**
      * 상태바·내비게이션바·창 바탕을 앱 바탕색에 맞춘다 (Figma StatusBar: 밝은 바탕 + 어두운 글자).
@@ -164,8 +164,9 @@ public class MainActivity extends Activity {
         styleWindow(this);
         setContentView(buildLayout());
         BackendSlots.load(this);
+        restoreAccount();
         getWindow().setNavigationBarColor(Ui.BG); // 하단 탭이 없어 시스템 내비게이션 바도 바탕색으로
-        if (!store.settings().onboarded) onboardStep = ONBOARD_PERMISSION;
+        if (!store.settings().onboarded) onboardStep = ONBOARD_WELCOME;
     }
 
     /** 화면 뼈대: 스크롤 내용(content) · 하단 버튼 영역(footer, 온보딩). */
@@ -212,12 +213,20 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (bankLink != null) {
+            hideBankLink();
+            return;
+        }
         if (reviewSheet != null) {
             reviewDismissed = true;
             hideReview();
             return;
         }
-        if (onboardStep > ONBOARD_PERMISSION) {
+        if (relink && onboardStep == ONBOARD_INCOME) { // 설정에서 은행을 바꾸다 뒤로: 원래 계좌로 설정에 돌아간다
+            cancelRelink();
+            return;
+        }
+        if (onboardStep > ONBOARD_PERMISSION) { // 권한 안내에서 뒤로 가면 첫 화면이 아니라 앱을 닫는다
             onboardStep--;
             refresh();
             return;
@@ -244,7 +253,8 @@ public class MainActivity extends Activity {
         int screen = onboardStep != ONBOARD_DONE ? 100 + onboardStep : page;
         if (onboardStep != ONBOARD_DONE) {
             footer.setVisibility(View.VISIBLE);
-            if (onboardStep == ONBOARD_PERMISSION) onboardingPermissionScreen();
+            if (onboardStep == ONBOARD_WELCOME) onboardingWelcomeScreen();
+            else if (onboardStep == ONBOARD_PERMISSION) onboardingPermissionScreen();
             else if (onboardStep == ONBOARD_INCOME) onboardingIncomeScreen();
             else onboardingBudgetScreen();
         } else {
@@ -332,11 +342,9 @@ public class MainActivity extends Activity {
         return app == TargetApp.BAEMIN ? "배민" : app.label;
     }
 
-
-    /** 기록 한 줄 아래 설명: 시각 · 강도 · 야식 · 고른 이유. */
+    /** 기록 한 줄 아래 설명: 시각 · 야식 · 고른 이유 (강도 "보통" 같은 글자는 뺀다). */
     private String recordSub(Record r) {
         String sub = time(r.ts);
-        if (r.intensity != null) sub += " · " + r.intensity.label;
         if (r.lateNight) sub += " · 야식";
         if (r.chip != null) sub += " · \"" + r.chip + "\"";
         return sub;
@@ -344,7 +352,9 @@ public class MainActivity extends Activity {
 
     /** 1,000,000 → "100만" */
     private static String man(long v) {
-        return v % 10_000 == 0 ? (v / 10_000) + "만" : Money.num(v);
+        if (v % 10_000 == 0) return (v / 10_000) + "만";
+        if (v % 1_000 == 0) return (v / 10_000) + "." + (v % 10_000) / 1_000 + "만"; // 625,000 → 62.5만
+        return Money.num(v);
     }
 
     // ------------------------------------------------------------------ 공통 부품 (이 화면들에서만)
@@ -358,20 +368,18 @@ public class MainActivity extends Activity {
     private static String outcomeLabel(Record r) {
         if (r.outcome == Outcome.PREVENTED || r.outcome == Outcome.REASON_PAY || r.outcome == Outcome.DELIBERATE_PAY) return r.outcome.label;
         if (r.outcome == Outcome.EXIT) return r.outcome.label;
-        return isFoodOnly(r) ? "식비 지출" : "여윳돈 지출"; // 바로 결제 · 계좌 내역: 어느 돈에서 나갔는지
+        return isFoodOnly(r) ? "식비 지출" : "여윳돈 지출";
     }
 
     /** 기록 결과 색. 태그와 왼쪽 점이 같은 규칙을 쓴다. */
     private static Ui.Tone outcomeTone(Record r) {
         switch (r.outcome) {
             case PREVENTED:
-                return Ui.Tone.SUCCESS;      // 멈춤: 초록
-            case REASON_PAY:
-                return Ui.Tone.ACCENT;       // 이유 선택 결제: 연초록 태그, 먹색 점
+                return Ui.Tone.SUCCESS;      // 안 샀어요: 초록
             case DELIBERATE_PAY:
-                return Ui.Tone.WARNING;      // 숙고 후 결제: 노랑
+                return Ui.Tone.WARNING;      // 고민하고 샀어요 (대화 끝에 [그래도 살게요]): 노랑
             default:
-                return isFoodOnly(r) ? Ui.Tone.SUCCESS : Ui.Tone.NEUTRAL; // 식비 예산: 초록, 나머지: 회색
+                return Ui.Tone.NEUTRAL;      // 이유 있어 샀어요 · 식비 · 여윳돈 · 나감: 회색
         }
     }
 
@@ -415,13 +423,43 @@ public class MainActivity extends Activity {
     private View onboardingTopBar(int step) {
         LinearLayout r = Ui.h(this);
         if (step > ONBOARD_PERMISSION) {
-            r.addView(Ui.backButton(this, v -> goOnboarding(step - 1)), Ui.square(this, Ui.Size.ICON_BUTTON));
-            Ui.inline(r, Ui.steps(this, step, ONBOARD_BUDGET, true), Ui.Space.BLOCK);
+            r.addView(Ui.backButton(this, v -> {
+                if (relink && step == ONBOARD_INCOME) cancelRelink();
+                else goOnboarding(step - 1);
+            }), Ui.square(this, Ui.Size.ICON_BUTTON));
+            Ui.inline(r, Ui.steps(this, step - ONBOARD_WELCOME, ONBOARD_BUDGET - ONBOARD_WELCOME, true), Ui.Space.BLOCK);
         } else {
             Ui.pad(r, this, 0, Ui.Pad.STEPS_TOP, 0, Ui.Pad.STEPS_BOTTOM);
-            r.addView(Ui.steps(this, step, ONBOARD_BUDGET, true));
+            r.addView(Ui.steps(this, step - ONBOARD_WELCOME, ONBOARD_BUDGET - ONBOARD_WELCOME, true));
         }
         return r;
+    }
+
+    /** S00 첫 화면: 보여 주기용. 숨숨이 · "쉼표" · 한 줄 소개를 잠깐 보여 주고 권한 안내로 저절로 넘어간다. */
+    private final Runnable welcomeNext = () -> {
+        if (onboardStep == ONBOARD_WELCOME) goOnboarding(ONBOARD_PERMISSION);
+    };
+
+    private void onboardingWelcomeScreen() {
+        footer.setVisibility(View.GONE);
+        View top = Ui.spacer(this);
+        content.addView(top);
+        LinearLayout box = Ui.v(this);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.addView(new Sumsumi(this, Sumsumi.Mood.NORMAL, false), Ui.square(this, 132));
+        TextView name = Ui.text(this, "쉼표", 44, Ui.TEXT, Ui.REGULAR);
+        name.setTypeface(Ui.cuteFont(this)); // 서비스 글꼴 (주아체)
+        name.setGravity(Gravity.CENTER);
+        Ui.stack(box, name, Ui.Space.LARGE);
+        TextView line = Ui.text(this, "결제 버튼 앞에서,\n한 번 더 생각하게", Ui.Font.HEADING, Ui.TEXT, Ui.MEDIUM);
+        line.setGravity(Gravity.CENTER);
+        Ui.stack(box, line, Ui.Space.ITEM);
+        add(box, 0);
+        View bottom = Ui.spacer(this);
+        content.addView(bottom);
+        ((LinearLayout.LayoutParams) bottom.getLayoutParams()).weight = 1.2f;
+        content.removeCallbacks(welcomeNext);
+        content.postDelayed(welcomeNext, 1600);
     }
 
     /** S01 권한 안내. */
@@ -448,16 +486,18 @@ public class MainActivity extends Activity {
         if (on) {
             footerButton(Ui.button(this, "다음", true, v -> goOnboarding(ONBOARD_INCOME)));
         } else {
-            footerButton(Ui.button(this, "허용하러 가기", true, v -> openA11ySettings()));
-            Ui.stack(footer, Ui.linkButton(this, "나중에 켤게요 (설정 탭에서 켤 수 있어요)", v -> goOnboarding(ONBOARD_INCOME)), Ui.Space.LINE);
+            // 접근성 권한을 켜야만 다음 단계로 넘어간다 (설정에서 돌아오면 onResume → refresh 로 "다음"이 된다).
+            footerButton(Ui.button(this, "접근성 권한 켜러 가기", true, v -> openA11ySettings()));
+            TextView why = Ui.text(this, "권한을 켜야 다음 단계로 넘어갈 수 있어요", Ui.Font.CAPTION, Ui.MUTED, Ui.MEDIUM);
+            why.setGravity(Gravity.CENTER);
+            Ui.stack(footer, why, Ui.Space.ITEM);
         }
     }
 
     private View permissionCard(boolean on) {
         LinearLayout c = Ui.card(this);
         c.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.BOX));
-        c.addView(permissionRow(true, "접근성 서비스", "결제 화면의 상품명과 금액을 읽어요", on), Ui.fillW());
-        Ui.stack(c, permissionRow(true, "결제 화면 위 질문 표시", "결제 화면 위에 질문을 띄워요 (접근성 서비스로 함께 허용돼요)", on), Ui.Space.STACK);
+        c.addView(permissionRow(true, "접근성 서비스", "결제 화면의 상품명과 금액을 읽고, 그 위에 질문을 띄워요", on), Ui.fillW());
         Ui.stack(c, permissionRow(false, "알림", "다음 날 어제 결제를 돌아보자고 물어봐요", BackendSlots.get().notificationAllowed), Ui.Space.STACK);
         return c;
     }
@@ -474,38 +514,202 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    /** S02 정기 수입 확인. */
+    /** S02 계좌 연결 → 정기 수입 확인. 연결 전에는 은행 고르기 격자, 연결 뒤에는 찾은 정기 수입. */
     private void onboardingIncomeScreen() {
         Settings s = store.settings();
-        add(onboardingTopBar(ONBOARD_INCOME), 0);
-        add(Ui.title(this, "정기 수입을\n확인했어요"), Ui.Space.WIDE);
         BackendSlots data = BackendSlots.get();
-        boolean demo = data.account == null || data.account.demo;
-        add(Ui.body(this, "최근 " + data.incomeStreakMonths + "개월 입출금 내역으로 매달 들어오는 돈을 찾았어요." + (demo ? " (데모: Mock 계좌)" : "")), Ui.Space.WIDE);
-        add(linkedAccountCard(data.account == null ? "연결된 계좌가 없어요" : data.account.displayName()), Ui.Space.WIDE);
+        add(onboardingTopBar(ONBOARD_INCOME), 0);
+        if (data.account == null) {
+            add(Ui.title(this, "수입이 들어오는 계좌를\n연결해 주세요"), Ui.Space.WIDE);
+            add(Ui.bodySmall(this, "은행을 고르고 다음을 누르면 은행 앱에서 계좌를 연결해요. 최근 " + data.incomeStreakMonths
+                    + "개월 입출금 내역으로 매달 들어오는 돈을 찾아요."), Ui.Space.ITEM);
+            TextView next = Ui.button(this, "다음", true, v -> {
+                if (pickedBank != null) showBankLink(pickedBank);
+            });
+            Ui.setEnabled(next, pickedBank != null);
+            add(Banks.grid(this, pickedBank, b -> {
+                pickedBank = b;
+                Ui.setEnabled(next, true);
+            }), Ui.Space.WIDE);
+            footerButton(next);
+            return;
+        }
+        add(Ui.title(this, "정기 수입을\n확인했어요"), Ui.Space.WIDE);
+        add(Ui.body(this, "최근 " + data.incomeStreakMonths + "개월 입출금 내역으로 매달 들어오는 돈을 찾았어요."), Ui.Space.WIDE);
+        add(linkedAccountCard(data.account), Ui.Space.WIDE);
         add(incomeCard(s, data), Ui.Space.WIDE);
         add(consentCard(), Ui.Space.WIDE);
-
-        TextView next = Ui.button(this, "다음", true, v -> {
-            if (!bankConsent) return;
-            goOnboarding(ONBOARD_BUDGET);
-        });
-        Ui.setEnabled(next, bankConsent);
-        footerButton(next);
+        footerButton(Ui.button(this, "다음", true, v -> goOnboarding(ONBOARD_BUDGET)));
     }
 
-    private View linkedAccountCard(String account) {
+    private View linkedAccountCard(BackendSlots.Account a) {
+        return linkedAccountCard(a, v -> {
+            BackendSlots.get().account = null;
+            pickedBank = null;
+            refresh();
+        }, true);
+    }
+
+    /** 연결된 계좌 카드. caption=false면 "연결된 계좌" 머리말 없이 (설정은 섹션 제목이 따로 있다). */
+    private View linkedAccountCard(BackendSlots.Account a, View.OnClickListener change, boolean caption) {
         LinearLayout c = Ui.card(this);
-        c.addView(Ui.caption(this, "연결된 계좌"));
-        Ui.stack(c, Ui.text(this, account, Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM), Ui.Space.TIGHT);
+        Banks.Bank b = Banks.byName(a.bank);
+        View row = b != null ? Banks.accountRow(this, b, b.name + " " + a.kind, a.maskedNumber)
+                : Ui.text(this, a.displayName(), Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM);
+        TextView change2 = Ui.textLink(this, "다른 은행으로 바꾸기", Ui.MUTED, change);
+        if (caption) {
+            LinearLayout head = Ui.h(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.addView(Ui.caption(this, "연결된 계좌"), Ui.weight1());
+            head.addView(change2, Ui.wrap());
+            c.addView(head, Ui.fillW());
+            Ui.stack(c, row, Ui.Space.ROW);
+        } else {
+            // 설정: 섹션 제목이 따로 있어 머리말 없이, 계좌 줄 오른쪽에 바꾸기
+            LinearLayout r = Ui.h(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.addView(row, Ui.weight1());
+            r.addView(change2, Ui.wrap());
+            c.addView(r, Ui.fillW());
+        }
         return c;
     }
 
-    /** 정기 수입 카드. 내역(BackendSlots)의 합계가 월 수입과 같을 때만 "용돈 … + 과외비 …"를 보여 준다. */
+    // ------------------------------------------------------------------ S02 은행 앱 연결 (오픈뱅킹 연동 전 시연 흐름)
+
+    private View bankLink;
+    /** S02에서 고른 은행 (다음을 누르면 그 은행 앱 연결 화면으로). */
+    private Banks.Bank pickedBank;
+    private int bankAccountPick = 0;
+    private boolean bankLinkConsent = false; // 필수 동의: 눌러야 [연결하기]가 켜진다
+
+    /** 은행을 고르면: "은행 앱으로 이동" → 계좌 고르기 · 내역 조회 동의 → 연결 → S02로 돌아와 정기 수입 표시. */
+    private void showBankLink(Banks.Bank b) {
+        bankAccountPick = 0;
+        bankLinkConsent = false;
+        showBankLayer(bankMoving(b, Banks.fullName(b) + " 앱으로 이동하고 있어요"));
+        content.postDelayed(() -> {
+            if (bankLink != null) showBankLayer(bankLinkScreen(b));
+        }, 900);
+    }
+
+    private void showBankLayer(View v) {
+        hideBankLink();
+        v.setClickable(true); // 아래 화면으로 터치가 새지 않게
+        layer.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bankLink = v;
+    }
+
+    private void hideBankLink() {
+        if (bankLink != null) {
+            layer.removeView(bankLink);
+            bankLink = null;
+        }
+    }
+
+    /** 이동 중 화면: 은행 원 + 한 줄. */
+    private View bankMoving(Banks.Bank b, String line) {
+        LinearLayout box = Ui.v(this);
+        box.setBackgroundColor(Ui.WHITE);
+        box.setGravity(Gravity.CENTER);
+        box.addView(Banks.badge(this, b, 64), Ui.square(this, 64));
+        TextView t = Ui.text(this, line, Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM);
+        t.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lp = Ui.wrap();
+        lp.topMargin = Ui.dp(this, Ui.Space.WIDE);
+        box.addView(t, lp);
+        return box;
+    }
+
+    /** 은행 앱 연결 화면 (흰 바탕, 은행 색 버튼). */
+    private View bankLinkScreen(Banks.Bank b) {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Ui.WHITE);
+        ScrollView sc = new ScrollView(this);
+        sc.setFillViewport(true);
+        LinearLayout col = Ui.v(this);
+        Ui.pad(col, this, Ui.Pad.SCREEN_H, 18, Ui.Pad.SCREEN_H, 120);
+
+        LinearLayout top = Ui.h(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(Banks.badge(this, b, 28), Ui.square(this, 28));
+        Ui.inlineFill(top, Ui.text(this, Banks.fullName(b), Ui.Font.LABEL, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
+        top.addView(Ui.textLink(this, "취소", Ui.MUTED, v -> hideBankLink()), Ui.wrap());
+        col.addView(top, Ui.fillW());
+
+        Ui.stack(col, Ui.title(this, "쉼표에 계좌를\n연결할까요?"), Ui.Space.LARGE);
+        Ui.stack(col, Ui.bodySmall(this, "쉼표는 고른 계좌의 입출금 내역만 볼 수 있어요. 돈을 보내거나 결제할 수는 없어요."), Ui.Space.ITEM);
+
+        Ui.stack(col, Ui.caption(this, "연결할 계좌"), Ui.Space.LARGE);
+        String[][] accounts = Personas.accounts(Personas.forBank(b));
+        for (int i = 0; i < accounts.length; i++) {
+            final int k = i;
+            boolean on = bankAccountPick == i;
+            LinearLayout r = Ui.h(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(on ? Ui.roundStroke(this, Ui.WHITE, Ui.Radius.BOX, b.bg, 2) : Ui.roundStroke(this, Ui.WHITE, Ui.Radius.BOX, Ui.LINE));
+            Ui.pad(r, this, 16, 14);
+            LinearLayout t = Ui.v(this);
+            t.addView(Ui.text(this, accounts[i][0] + "  " + accounts[i][1], Ui.Font.LABEL, Ui.TEXT, Ui.BOLD));
+            Ui.stack(t, Ui.meta(this, accounts[i][2]), Ui.Space.TEXT);
+            r.addView(t, Ui.weight1());
+            View dot = new View(this);
+            dot.setBackground(on ? Ui.circle(b.bg) : Ui.roundStroke(this, Ui.WHITE, 10, Ui.LINE, 2));
+            r.addView(dot, Ui.square(this, 20));
+            r.setOnClickListener(v -> {
+                bankAccountPick = k;
+                showBankLayer(bankLinkScreen(b));
+            });
+            Ui.stack(col, r, Ui.Space.ITEM);
+        }
+
+        Ui.stack(col, Ui.caption(this, "동의"), Ui.Space.LARGE);
+        Ui.stack(col, Ui.checkRow(this, "입출금 내역 조회 · 최근 3개월 (필수)", bankLinkConsent, v -> {
+            bankLinkConsent = !bankLinkConsent;
+            showBankLayer(bankLinkScreen(b));
+        }), Ui.Space.ITEM);
+        sc.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(sc, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        TextView go = Ui.button(this, "연결하기", true, v -> {
+            if (!bankLinkConsent) return;
+            String[] acc = accounts[bankAccountPick];
+            // 계좌를 연결하면 그 사람의 정기 수입 · 예산으로 (IBK기업 = 지수, 그 밖 = 수민)
+            Settings st = store.settings();
+            Personas.apply(Personas.forBank(b), BackendSlots.get(), st);
+            st.linkedBank = b.name;
+            st.linkedKind = acc[0];
+            st.linkedNumber = acc[1];
+            store.saveSettings(st);
+            showBankLayer(bankMoving(b, "연결했어요. 쉼표로 돌아갈게요"));
+            content.postDelayed(() -> {
+                BackendSlots.get().account = new BackendSlots.Account(b.name, acc[0], acc[1]);
+                hideBankLink();
+                refresh();
+            }, 900);
+        });
+        go.setBackground(Ui.round(this, b.bg, Ui.Radius.BOX));
+        go.setTextColor(b.fg);
+        Ui.setEnabled(go, bankLinkConsent);
+        LinearLayout bottom = Ui.v(this);
+        bottom.setBackgroundColor(Ui.WHITE);
+        Ui.pad(bottom, this, Ui.Pad.SCREEN_H, Ui.Pad.FOOTER_TOP, Ui.Pad.SCREEN_H, Ui.Pad.SCREEN_BOTTOM);
+        bottom.addView(go, Ui.fillW());
+        root.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        return root;
+    }
+
+    /** 정기 수입 카드. 내역(BackendSlots)의 합계가 월 수입과 같을 때만 "용돈 … + 알바비 …"를 보여 준다. */
     private View incomeCard(Settings s, BackendSlots data) {
+        return incomeCard(s, data, true);
+    }
+
+    private View incomeCard(Settings s, BackendSlots data, boolean caption) {
         LinearLayout c = Ui.tintCard(this, Ui.BRAND_LIGHT);
-        c.addView(Ui.text(this, "정기 수입", Ui.Font.CAPTION, Ui.BRAND, Ui.MEDIUM));
-        Ui.stack(c, Ui.heading(this, "매달 " + s.payday + "일 · 약 " + Money.won(s.income)), Ui.Space.ITEM);
+        if (caption) c.addView(Ui.text(this, "정기 수입", Ui.Font.CAPTION, Ui.BRAND, Ui.MEDIUM));
+        TextView head = Ui.heading(this, "매달 " + s.payday + "일 · 약 " + Money.won(s.income));
+        if (caption) Ui.stack(c, head, Ui.Space.ITEM);
+        else c.addView(head);
         String detail;
         if (!data.incomeSources.isEmpty() && data.incomeTotal() == s.income) {
             StringBuilder b = new StringBuilder();
@@ -513,9 +717,9 @@ public class MainActivity extends Activity {
                 if (b.length() > 0) b.append(" + ");
                 b.append(src.label).append(' ').append(Money.won(src.amount));
             }
-            detail = b + " (" + data.incomeStreakMonths + "개월 연속)";
+            detail = b.toString();
         } else {
-            detail = "최근 " + data.incomeStreakMonths + "개월 연속 같은 날 들어왔어요";
+            detail = "최근 " + data.incomeStreakMonths + "개월 같은 날 들어왔어요";
         }
         Ui.stack(c, Ui.meta(this, detail), Ui.Space.ITEM);
         return c;
@@ -523,14 +727,10 @@ public class MainActivity extends Activity {
 
     private View consentCard() {
         LinearLayout c = Ui.card(this);
-        c.addView(Ui.checkRow(this, "계좌 입출금 내역 조회 동의 (필수)", bankConsent, v -> {
-            bankConsent = !bankConsent;
-            refresh();
-        }), Ui.fillW());
-        Ui.stack(c, Ui.checkRow(this, "급여일 기준으로 예산 주기 설정", cycleConsent, v -> {
+        c.addView(Ui.checkRow(this, "급여일 기준으로 예산 주기 설정", cycleConsent, v -> {
             cycleConsent = !cycleConsent;
             refresh();
-        }), Ui.Space.ROW);
+        }), Ui.fillW());
         return c;
     }
 
@@ -550,16 +750,96 @@ public class MainActivity extends Activity {
 
         long daily = Math.round(s.monthlyDiscretionary() / 30.0 / 100.0) * 100;
         add(Ui.heroCard(this, "월 여윳돈", Money.won(s.monthlyDiscretionary()),
-                "수입 " + man(s.income) + " − 고정 " + man(s.fixedTotal()) + " − 식비 " + man(s.foodBudget()) + " · 하루 기준 약 " + Money.won(daily),
+                "수입 " + man(s.income) + " − 고정 " + man(s.fixedTotal()) + " − 식비 " + man(s.foodBudget()) + "\n하루 기준 약 " + Money.won(daily),
                 false), Ui.Space.BLOCK);
 
-        footerButton(Ui.button(this, "쉼표 시작하기", true, v -> {
+        footerButton(Ui.button(this, "시작하기", true, v -> {
+            seedPersona(Personas.forAccount(BackendSlots.get().account));
+            relink = false;
+            relinkPrev = null;
             Settings st = store.settings();
             st.onboarded = true;
             store.saveSettings(st);
             onboardStep = ONBOARD_DONE;
             open(PAGE_HOME);
         }));
+    }
+
+    // ------------------------------------------------------------------ 연결된 계좌 저장 · 설정에서 은행 바꾸기
+
+    /** 설정에서 "다른 은행으로 바꾸기"로 S02(은행 고르기)에 들어왔는지. 뒤로 가면 원래 계좌로 설정에 돌아간다. */
+    private boolean relink = false;
+    private BackendSlots.Account relinkPrev;
+
+    /** 앱을 다시 켜도 연결된 계좌 · 정기 수입이 보이게 Settings에 저장해 둔 계좌를 되살린다. */
+    private void restoreAccount() {
+        Settings st = store.settings();
+        BackendSlots d = BackendSlots.get();
+        if (d.account == null && st.linkedBank != null && !st.linkedBank.isEmpty()) {
+            d.account = new BackendSlots.Account(st.linkedBank, st.linkedKind, st.linkedNumber);
+            Personas.applyIncome(Personas.forAccount(d.account), d);
+        }
+    }
+
+    /** 설정 › 다른 은행으로 바꾸기: 은행 고르기 단계로. 새 은행을 연결하고 시작하기를 누르면 그 사람의 데이터로 다시 시작한다. */
+    private void startRelink() {
+        relinkPrev = BackendSlots.get().account;
+        relink = true;
+        BackendSlots.get().account = null;
+        pickedBank = null;
+        goOnboarding(ONBOARD_INCOME);
+    }
+
+    private void cancelRelink() {
+        hideBankLink();
+        if (BackendSlots.get().account == null) BackendSlots.get().account = relinkPrev;
+        // 은행 앱에서 연결까지 했다면 예산·수입이 바뀌었을 수 있어 원래 계좌 사람 것으로 되돌린다
+        Settings st = store.settings();
+        BackendSlots.Account a = relinkPrev;
+        if (a != null) {
+            Personas.apply(Personas.forAccount(a), BackendSlots.get(), st);
+            st.linkedBank = a.bank;
+            st.linkedKind = a.kind;
+            st.linkedNumber = a.maskedNumber;
+            store.saveSettings(st);
+            BackendSlots.get().account = a;
+        }
+        relink = false;
+        relinkPrev = null;
+        onboardStep = ONBOARD_DONE;
+        open(PAGE_SETTINGS);
+    }
+
+    /**
+     * 온보딩을 마칠 때 연결한 계좌의 이번 주기 내역을 넣는다 (오픈뱅킹 연동 전 데모 데이터).
+     * 수민: 10일째 · 급여일 뒤 지출 95,000원 · 오늘 점심 8,000원 → 오늘 한도 14,000원 중 6,000원 남음, 지난달 결제 12건(리포트)
+     * 지수: 10일째 · 급여일 뒤 지출 420,000원 · 오늘 점심 10,000원 → 오늘 한도 24,000원, 지난달 무신사 후드 집업 '후회돼요'
+     */
+    private void seedPersona(Personas.P p) {
+        Settings st = store.settings();
+        LocalDate today = LocalDate.now(zone);
+        st.cycleStartOverride = today.minusDays(10).toEpochDay();
+        st.lateResetTs = 0;
+        store.saveSettings(st);
+        store.clearRecords();
+        if (p == Personas.P.JISU) {
+            addSync("급여일 뒤 계좌 지출", 420_000, today.minusDays(1), 12, 0, false);
+            addSync("외식 · 회사 근처 점심", 10_000, today, 12, 20, false);
+            Record r = new Record();
+            r.ts = today.minusDays(24).atTime(23, 10).atZone(zone).toInstant().toEpochMilli();
+            r.app = TargetApp.MUSINSA;
+            r.title = "후드 집업";
+            r.amount = 79_000;
+            r.discretionary = 79_000;
+            r.outcome = Outcome.DELIBERATE_PAY;
+            r.intensity = Intensity.MEDIUM;
+            r.review = "후회돼요";
+            store.addRecord(r);
+        } else {
+            addSync("급여일 뒤 계좌 지출", 95_000, today.minusDays(1), 12, 0, false);
+            addSync("외식 · 학교 앞 식당", 8_000, today, 12, 30, false);
+            addSampleMonth();
+        }
     }
 
     /** 머리말 + 항목별 금액 + 합계 카드. */
@@ -578,7 +858,6 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         List<Record> recs = store.records();
         BudgetEngine.State b = BudgetEngine.compute(s, recs, now, zone);
-        Stats st = Stats.of(s, recs, now, zone);
 
         add(homeHeader(s.lastSyncTs, now), 0);
         if (!serviceEnabled()) {
@@ -594,10 +873,18 @@ public class MainActivity extends Activity {
                         tileBar(b.foodRemaining, b.foodBudget), remainColor(b.foodRemaining, Ui.FOOD_COLOR), remainTrack(b.foodRemaining)),
                 Ui.Space.BLOCK), Ui.Space.BLOCK);
         // 리포트 입구: 얇은 막대로 조용히, 버튼만 진하게 (주인공은 "오늘 쓸 수 있는 돈")
-        // 왼쪽 작은 원그래프: 이번 달 어디에 썼는지 카테고리 색으로 미리 (누르면 리포트에서 크게)
-        LinearLayout entry = Ui.entryBar(this, ReportViews.miniPie(this, s, recs, now, zone), LocalDate.now(zone).getMonthValue() + "월 리포트",
-                st.prevented == 0 ? "어디에 쓰고 무엇을 후회했는지" : st.prevented + "번 멈춰서 " + Money.won(st.preventedSum) + " 아꼈어요",
-                "보기 →", v -> open(PAGE_REPORT)); // 라벨이 "N월 리포트"라 버튼은 짧게 (왼쪽 원그래프 자리)
+        // 이번 달에 아직 쉼표가 말을 건 결제가 없으면 지난달을 돌아본다 (리포트도 그 달로 열린다).
+        // 왼쪽 작은 원그래프: 그 달 어디에 썼는지 카테고리 색으로 미리 (누르면 리포트에서 크게)
+        LocalDate today = LocalDate.now(zone);
+        int reportDefault = ReportViews.defaultOffset(s, recs, today, zone);
+        LocalDate[] reportCycle = ReportViews.cycleAt(s, today, reportDefault);
+        ReportViews.Data rd = ReportViews.Data.of(s, recs, reportCycle, today, zone);
+        int stopped = rd.stoppedList.size();
+        long stoppedSum = 0;
+        for (Record r : rd.stoppedList) stoppedSum += r.amount;
+        LinearLayout entry = Ui.entryBar(this, ReportViews.miniPie(this, rd), reportCycle[0].getMonthValue() + "월 소비 돌아보기",
+                stopped == 0 ? "어디에 쓰고 무엇을 후회했는지" : stopped + "번 멈춰서 " + Money.won(stoppedSum) + " 아꼈어요",
+                "보기 →", v -> { reportOffset = reportDefault; open(PAGE_REPORT); }); // 라벨이 길어 버튼은 짧게 (왼쪽 원그래프 자리)
         add(entry, Ui.Space.BLOCK);
         if (!entryNudged) { // 앱을 연 뒤 홈이 처음 뜰 때 한 번만 "리포트 보기"가 살짝 두근 (눈길만 잠깐)
             entryNudged = true;
@@ -611,10 +898,10 @@ public class MainActivity extends Activity {
         maybeShowReview(recs, now);
     }
 
-    /** 홈 윗줄: "쉼표" + 마지막 동기화 시각 + 톱니바퀴(설정). */
+    /** 홈 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). (서비스명 글자는 없다) */
     private View homeHeader(long lastSyncTs, long now) {
         LinearLayout top = Ui.h(this);
-        top.addView(Ui.title(this, "쉼표"), Ui.weight1());
+        top.setGravity(Gravity.END | Gravity.CENTER_VERTICAL); // 오른쪽 정렬(빈 가중치 칸을 두지 않는다)
         long mins = lastSyncTs == 0 ? -1 : (now - lastSyncTs) / 60_000;
         String sync = mins < 0 ? "동기화 전" : mins < 1 ? "마지막 동기화 방금 전" : "마지막 동기화 " + (mins < 60 ? mins + "분 전" : (mins / 60) + "시간 전");
         if (DevTools.on(this)) { // 개발자 모드가 켜져 있으면 작게 표시 (누르면 설정)
@@ -660,9 +947,11 @@ public class MainActivity extends Activity {
         top.addView(face, flp);
         c.addView(top, Ui.fillW());
         float ratio = b.limit == 0 ? 1f : Math.min(1f, (float) b.todaySpent / b.limit);
-        Ui.stack(c, Ui.bar(this, ratio, over ? Ui.RED : Ui.BRAND, Ui.WHITE), Ui.Space.ITEM);
-        Ui.stack(c, Ui.text(this, "오늘 한도 " + Money.won(b.limit) + " 중 " + Money.won(b.todaySpent) + " 사용 · 주기 " + b.dayIndex + "일째",
-                Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR), Ui.Space.ITEM);
+        // 게이지 색: 초과 → 빨강, 거의 다 씀(주의) → 노랑, 여유 → 먹색
+        int barColor = over ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_BAR : Ui.BRAND;
+        Ui.stack(c, Ui.bar(this, ratio, barColor, Ui.WHITE), Ui.Space.ITEM);
+        Ui.stack(c, Ui.text(this, "오늘 한도 " + Money.won(b.limit) + " 중 " + Money.won(b.todaySpent) + " 사용",
+                Ui.Font.CAPTION, Ui.TODAY_SUB, Ui.REGULAR), Ui.Space.ITEM);
         return c;
     }
 
@@ -672,6 +961,16 @@ public class MainActivity extends Activity {
         if (b.todaySpent > b.limit) return "오늘은 여기까지 쉬어 가요";
         if (b.signal() == 1) return "조금만 천천히 써 볼까요?";
         return b.todaySpent == 0 ? "오늘은 아직 여유로워요" : "오늘 흐름 좋아요";
+    }
+
+    /** 0 여유 · 1 주의 · 2 초과 */
+    private static Ui.Tone signalTone(int signal) {
+        return signal == 0 ? Ui.Tone.SUCCESS : signal == 1 ? Ui.Tone.WARNING : Ui.Tone.DANGER;
+    }
+
+    /** 0 여유 · 1 주의 · 2 초과 */
+    private TextView signalTag(int signal) {
+        return Ui.smallTag(this, signal == 0 ? "여유" : signal == 1 ? "주의" : "초과", signalTone(signal));
     }
 
     /** 남은 비율 (0~1). 전체가 0이면 0. */
@@ -694,15 +993,6 @@ public class MainActivity extends Activity {
         return remaining > 0 ? Ui.FILL : Ui.RED_BG;
     }
 
-    /** 0 여유 · 1 주의 · 2 초과 */
-    private static Ui.Tone signalTone(int signal) {
-        return signal == 0 ? Ui.Tone.SUCCESS : signal == 1 ? Ui.Tone.WARNING : Ui.Tone.DANGER;
-    }
-
-    /** 0 여유 · 1 주의 · 2 초과 */
-    private TextView signalTag(int signal) {
-        return Ui.smallTag(this, signal == 0 ? "여유" : signal == 1 ? "주의" : "초과", signalTone(signal));
-    }
 
     private View recentRecordsCard(List<Record> recs) {
         LinearLayout list = Ui.outlineCard(this, Ui.Pad.CARD, Ui.Pad.CARD);
@@ -775,30 +1065,41 @@ public class MainActivity extends Activity {
             hideReview();
         });
         box.addView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        box.addView(reviewSheetContent(r, total),
-                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        dl.leftMargin = dl.rightMargin = Ui.dp(this, 24);
+        box.addView(reviewSheetContent(r, total), dl);
         layer.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         reviewSheet = box;
     }
 
+    /** 다음 날 돌아보기: 가운데 흰 대화상자 — 오른쪽 위 ✕ · 숨숨이 · 질문 · 작은 설명 · 만족해요(진한) / 후회돼요(테두리). */
     private View reviewSheetContent(Record r, int total) {
-        LinearLayout sheet = Ui.bottomSheet(this, Ui.Pad.REVIEW_SHEET_TOP);
-        LinearLayout tags = Ui.h(this);
-        tags.addView(Ui.tag(this, "어제 결제 돌아보기", Ui.Tone.BRAND), Ui.wrap());
-        if (total > 1) Ui.inline(tags, Ui.text(this, total + "건 중 1번째", Ui.Font.CAPTION, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.ITEM);
-        sheet.addView(tags, Ui.fillW());
-
-        LocalDate d = Instant.ofEpochMilli(r.ts).atZone(zone).toLocalDate();
-        String when = d.equals(LocalDate.now(zone).minusDays(1)) ? "어제" : d.getMonthValue() + "/" + d.getDayOfMonth();
-        Ui.stack(sheet, Ui.heading(this, when + " " + appShort(r.app) + " " + r.title + " " + Money.won(r.amount) + ",\n만족하시나요?"), Ui.Space.BLOCK);
-        String why = r.outcome == Outcome.DELIBERATE_PAY
-                ? "[" + (r.app == TargetApp.BAEMIN ? "그래도 시킬게요" : "그래도 살게요") + "]로 결제한 건이에요. 답은 다음 대화의 질문 재료가 돼요."
-                : "'" + r.chip + "' 이유를 고르고 결제한 건이에요. 답은 다음 대화의 질문 재료가 돼요.";
-        Ui.stack(sheet, Ui.meta(this, why), Ui.Space.BLOCK);
-        Ui.stack(sheet, Ui.buttonPair(this,
-                Ui.button(this, "만족해요", false, v -> answerReview(r, "만족해요")),
-                Ui.button(this, "후회돼요", false, v -> answerReview(r, "후회돼요"))), Ui.Space.BLOCK);
-        return sheet;
+        FrameLayout card = new FrameLayout(this);
+        card.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.CARD));
+        card.setElevation(Ui.dp(this, 12));
+        card.setClickable(true);
+        LinearLayout col = Ui.v(this);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        Ui.pad(col, this, 22, 26, 22, 22);
+        col.addView(new Sumsumi(this, Sumsumi.Mood.CURIOUS, true), Ui.square(this, 52));
+        TextView q = Ui.text(this, "구매한 " + appShort(r.app) + " " + r.title + " " + Money.won(r.amount) + ",\n만족하시나요?",
+                Ui.Font.HEADING, Ui.TEXT, Ui.BOLD);
+        q.setGravity(Gravity.CENTER);
+        Ui.stack(col, q, Ui.Space.BLOCK);
+        TextView sub = Ui.text(this, "어제 결제 돌아보기" + (total > 1 ? " · " + total + "건 중 1번째" : ""), Ui.Font.CAPTION, Ui.SUBTLE, Ui.REGULAR);
+        sub.setGravity(Gravity.CENTER);
+        Ui.stack(col, sub, Ui.Space.TIGHT);
+        Ui.stack(col, Ui.button(this, "만족해요", true, v -> answerReview(r, "만족해요")), 20);
+        Ui.stack(col, Ui.button(this, "후회돼요", false, v -> answerReview(r, "후회돼요")), Ui.Space.ITEM);
+        card.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView x = Ui.closeButton(this, v -> {
+            reviewDismissed = true;
+            hideReview();
+        });
+        FrameLayout.LayoutParams xl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        xl.topMargin = xl.rightMargin = Ui.dp(this, 6);
+        card.addView(x, xl);
+        return card;
     }
 
     private void answerReview(Record r, String a) {
@@ -879,13 +1180,28 @@ public class MainActivity extends Activity {
         Settings s = store.settings();
         long now = System.currentTimeMillis();
         List<Record> recs = store.records();
-        BudgetEngine.State b = BudgetEngine.compute(s, recs, now, zone);
+        LocalDate today = LocalDate.now(zone);
+        if (reportOffset > 0) reportOffset = 0;
+        LocalDate[] cycle = ReportViews.cycleAt(s, today, reportOffset);
+        ReportViews.Data d = ReportViews.Data.of(s, recs, cycle, today, zone);
+        boolean canPrev = ReportViews.hasEarlier(recs, cycle, zone);
+        boolean canNext = reportOffset < 0;
 
-        add(Ui.screenHeader(this, LocalDate.now(zone).getMonthValue() + "월 리포트", v -> open(PAGE_HOME)), 0);
-        add(Ui.text(this, b.cycleStart + " ~ " + b.nextPayday.minusDays(1) + " (급여일 기준)", Ui.Font.CAPTION, Ui.SUBTLE, Ui.REGULAR), Ui.Space.LINE);
+        add(Ui.screenHeader(this, "소비 돌아보기", v -> open(PAGE_HOME)), 0);
+        // 달 넘기기: ‹ 10월 ›  (이번 달이면 "진행 중")
+        LinearLayout nav = Ui.h(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.addView(monthArrow("‹", canPrev, v -> { reportOffset--; refresh(); }), Ui.square(this, Ui.Size.ICON_BUTTON));
+        nav.addView(Ui.text(this, cycle[0].getMonthValue() + "월", Ui.Font.HEADING, Ui.TEXT, Ui.BOLD));
+        nav.addView(monthArrow("›", canNext, v -> { reportOffset++; refresh(); }), Ui.square(this, Ui.Size.ICON_BUTTON));
+        if (reportOffset == 0) Ui.inline(nav, Ui.smallTag(this, "진행 중", Ui.Tone.NEUTRAL), Ui.Space.ITEM);
+        add(nav, Ui.Space.ITEM);
+        java.time.format.DateTimeFormatter md = java.time.format.DateTimeFormatter.ofPattern("M/d");
+        add(Ui.text(this, cycle[0].format(md) + " ~ " + cycle[1].minusDays(1).format(md) + " · 급여일 기준",
+                Ui.Font.CAPTION, Ui.SUBTLE, Ui.REGULAR), Ui.Space.LINE);
 
         // 결제 vs 후회 · 원그래프 → 다음 달엔 → 아낀 돈 그래프 → 돌아본 기록 → 미리 떼어 둔 돈 비교. 그리는 코드는 ReportViews.
-        ReportViews.render(this, content, reportData(), zone, new ReportViews.Nav() {
+        ReportViews.render(this, content, d, zone, new ReportViews.Nav() {
             @Override
             public void openSpend(boolean regret, ReportViews.Category focus) {
                 spendRegret = regret;
@@ -900,8 +1216,20 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** 리포트에서 고른 달(reportOffset)의 기록. 하위 화면(돌아본 기록 · 결제 자세히)도 같은 달을 본다. */
     private ReportViews.Data reportData() {
-        return ReportViews.Data.of(store.settings(), store.records(), System.currentTimeMillis(), zone);
+        Settings s = store.settings();
+        LocalDate today = LocalDate.now(zone);
+        return ReportViews.Data.of(s, store.records(), ReportViews.cycleAt(s, today, Math.min(0, reportOffset)), today, zone);
+    }
+
+    /** 리포트 달 넘기기 화살표. 갈 수 없는 쪽은 흐리게, 눌러도 아무 일 없음. */
+    private TextView monthArrow(String glyph, boolean enabled, View.OnClickListener click) {
+        TextView t = Ui.text(this, glyph, Ui.Font.TITLE, enabled ? Ui.TEXT : Ui.LINE, Ui.BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setContentDescription(glyph.equals("‹") ? "이전 달" : "다음 달");
+        if (enabled) t.setOnClickListener(click);
+        return t;
     }
 
     /** 리포트 › 돌아본 기록 [더보기 ›]. */
@@ -912,7 +1240,7 @@ public class MainActivity extends Activity {
 
     /** 리포트 › 결제 · 후회 원그래프를 누르면. 막대를 누르면 그 카테고리만 본다. */
     private void spendScreen() {
-        add(Ui.screenHeader(this, spendRegret ? "후회한 결제" : "이번 달 결제", v -> open(PAGE_REPORT)), 0);
+        add(Ui.screenHeader(this, spendRegret ? "후회한 결제" : reportData().period + " 결제", v -> open(PAGE_REPORT)), 0);
         ReportViews.spendPage(this, content, reportData(), spendRegret, spendFocus, r -> recordRow(r, false), cat -> {
             spendFocus = cat;
             refresh();
@@ -958,62 +1286,47 @@ public class MainActivity extends Activity {
         add(Ui.screenHeader(this, "설정", v -> open(PAGE_HOME)), 0);
         add(statusCard(), Ui.Space.BLOCK);
         devModeCard();
+        if (DevTools.on(this)) testTools(s); // 시연 준비용 (개발자 모드에서만)
 
-        // AI
-        add(Ui.sectionTitle(this, "AI (Claude API)"), Ui.Space.SECTION);
-        LinearLayout ac = Ui.card(this);
-        EditText key = Ui.input(this, "sk-ant-... (비우면 기본 질문·키워드 판정)", s.apiKey, false);
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        EditText model = Ui.input(this, "모델", s.model, false);
-        EditText timeout = Ui.input(this, "대기 시간(ms)", String.valueOf(s.aiTimeoutMs), true);
-        ac.addView(Ui.meta(this, "API 키"));
-        ac.addView(key);
-        Ui.stack(ac, Ui.labeledField(this, "모델", model), Ui.Space.ITEM);
-        Ui.stack(ac, Ui.labeledField(this, "응답 대기 시간(ms)", timeout), Ui.Space.ITEM);
-        ac.addView(Ui.micro(this, "키가 있으면 쿠팡·무신사 품목 판정과 질문을 AI가 만들어요. 대기 시간 안에 응답이 없으면 키워드 판정·기본 질문으로 바로 대체해요 (PRD 기본 2,000ms).", Ui.MUTED));
-        if (!ClaudeClient.lastError.isEmpty()) ac.addView(Ui.micro(this, "마지막 AI 오류: " + ClaudeClient.lastError, Ui.RED));
-        add(ac, Ui.Space.ITEM);
+        BackendSlots data = BackendSlots.get();
 
-        // 예산
-        add(Ui.sectionTitle(this, "예산"), Ui.Space.SECTION);
+        // 연결된 계좌
+        add(Ui.sectionTitle(this, "연결된 계좌"), Ui.Space.SECTION);
+        if (data.account != null) {
+            add(linkedAccountCard(data.account, v -> startRelink(), false), Ui.Space.ITEM);
+        } else {
+            LinearLayout ac = Ui.card(this);
+            ac.addView(Ui.body(this, "연결된 계좌가 없어요"));
+            TextView link = Ui.textLink(this, "은행 고르기 ›", Ui.BRAND, v -> startRelink());
+            Ui.stack(ac, link, Ui.Space.ITEM);
+            add(ac, Ui.Space.ITEM);
+        }
+
+        // 정기 수입 (연결된 계좌에서 찾은 값)
+        add(Ui.sectionTitle(this, "정기 수입"), Ui.Space.SECTION);
+        add(incomeCard(s, data, false), Ui.Space.ITEM);
+
+        // 정기 지출 (고정지출 · 고칠 수 있음)
+        add(Ui.sectionTitle(this, "정기 지출"), Ui.Space.SECTION);
         LinearLayout bc = Ui.card(this);
-        EditText income = numberField(bc, "월 수입", s.income);
-        EditText payday = numberField(bc, "급여일 (1~28)", s.payday);
+        bc.addView(Ui.caption(this, "합계 " + Money.won(s.fixedTotal())));
         EditText rent = numberField(bc, "월세·관리비", s.rent);
         EditText util = numberField(bc, "공과금", s.utilities);
         EditText phone = numberField(bc, "통신비", s.phone);
         EditText trans = numberField(bc, "교통비", s.transport);
         EditText subs = numberField(bc, "구독료", s.subscriptions);
-        EditText mart = numberField(bc, "식비: 마트", s.martBudget);
-        EditText cpg = numberField(bc, "식비: 쿠팡 식료품", s.coupangFoodBudget);
         add(bc, Ui.Space.ITEM);
 
-        // 야식
-        add(Ui.sectionTitle(this, "야식 반복 트리거"), Ui.Space.SECTION);
-        LinearLayout lc = Ui.card(this);
-        final boolean[] lateOn = {s.lateEnabled};
-        TextView toggle = Ui.chip(this, lateOn[0] ? "켜짐" : "꺼짐", lateOn[0], null);
-        toggle.setOnClickListener(v -> {
-            lateOn[0] = !lateOn[0];
-            toggle.setText(lateOn[0] ? "켜짐" : "꺼짐");
-        });
-        LinearLayout tr = Ui.h(this);
-        tr.addView(Ui.bodySmall(this, "야식 반복 개입"), Ui.weight1());
-        tr.addView(toggle);
-        lc.addView(tr);
-        EditText ls = numberField(lc, "시작 시각 (시)", s.lateStartHour);
-        EditText le = numberField(lc, "끝 시각 (시)", s.lateEndHour);
-        EditText lw = numberField(lc, "최근 며칠", s.lateWindowDays);
-        EditText ln = numberField(lc, "몇 번째부터 개입", s.lateCount);
-        add(lc, Ui.Space.ITEM);
+        // 식비 예산
+        add(Ui.sectionTitle(this, "식비 예산"), Ui.Space.SECTION);
+        LinearLayout fc = Ui.card(this);
+        fc.addView(Ui.caption(this, "합계 " + Money.won(s.foodBudget())));
+        EditText mart = numberField(fc, "마트 장보기", s.martBudget);
+        EditText cpg = numberField(fc, "쿠팡 식료품", s.coupangFoodBudget);
+        add(fc, Ui.Space.ITEM);
 
         add(Ui.button(this, "설정 저장", true, v -> {
             Settings st = store.settings();
-            st.apiKey = key.getText().toString().trim();
-            st.model = model.getText().toString().trim().isEmpty() ? new Settings().model : model.getText().toString().trim();
-            st.aiTimeoutMs = (int) Ui.num(timeout, st.aiTimeoutMs);
-            st.income = Ui.num(income, st.income);
-            st.payday = (int) Math.max(1, Math.min(28, Ui.num(payday, st.payday)));
             st.rent = Ui.num(rent, st.rent);
             st.utilities = Ui.num(util, st.utilities);
             st.phone = Ui.num(phone, st.phone);
@@ -1021,25 +1334,16 @@ public class MainActivity extends Activity {
             st.subscriptions = Ui.num(subs, st.subscriptions);
             st.martBudget = Ui.num(mart, st.martBudget);
             st.coupangFoodBudget = Ui.num(cpg, st.coupangFoodBudget);
-            st.lateEnabled = lateOn[0];
-            st.lateStartHour = (int) Ui.num(ls, st.lateStartHour) % 24;
-            st.lateEndHour = (int) Ui.num(le, st.lateEndHour) % 24;
-            st.lateWindowDays = (int) Math.max(1, Ui.num(lw, st.lateWindowDays));
-            st.lateCount = (int) Math.max(1, Ui.num(ln, st.lateCount));
             store.saveSettings(st);
             toast("저장했어요");
             refresh();
         }), Ui.Space.STACK);
-
-        testTools(s);
     }
 
-    /** 설정 상태 카드: 결제 감지 · 현재 세션 · 앱 버전 · 접근성 설정 링크. */
+    /** 설정 상태 카드: 결제 감지 · 접근성 설정 링크. */
     private View statusCard() {
         LinearLayout c = Ui.card(this);
         c.addView(Ui.kv(this, "결제 감지(접근성 서비스)", serviceEnabled() ? "켜짐" : "꺼짐", true));
-        Ui.stack(c, Ui.kv(this, "현재 세션", GuardService.instance == null ? "서비스 미연결" : GuardService.instance.sessionState(), false), Ui.Space.ITEM);
-        Ui.stack(c, Ui.kv(this, "앱 버전", appVersion() + " · Figma Hi-Fi 디자인", false), Ui.Space.ITEM);
         TextView open = Ui.textLink(this, "접근성 설정 열기 ›", Ui.BRAND, v -> openA11ySettings());
         Ui.pad(open, this, 0, Ui.Space.ITEM, 0, 0);
         c.addView(open);
@@ -1171,10 +1475,10 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         Object[][] samples = {
                 // 앱, 제목, 금액, 결과, 강도, 고른 이유, 식비
-                {TargetApp.MUSINSA, "울 코트 (Mock)", 129_000L, Outcome.PREVENTED, Intensity.STRONG, null, false},
-                {TargetApp.BAEMIN, "치킨 세트 (Mock)", 23_000L, Outcome.REASON_PAY, Intensity.MEDIUM, "배고파서", false},
-                {TargetApp.MUSINSA, "셔츠 (Mock)", 39_000L, Outcome.DELIBERATE_PAY, Intensity.MEDIUM, null, false},
-                {TargetApp.COUPANG, "식료품 (Mock)", 18_000L, Outcome.PASS, null, null, true},
+                {TargetApp.MUSINSA, "울 코트", 129_000L, Outcome.PREVENTED, Intensity.STRONG, null, false},
+                {TargetApp.BAEMIN, "치킨 세트", 23_000L, Outcome.REASON_PAY, Intensity.MEDIUM, "배고파서", false},
+                {TargetApp.MUSINSA, "셔츠", 39_000L, Outcome.DELIBERATE_PAY, Intensity.MEDIUM, null, false},
+                {TargetApp.COUPANG, "식료품", 18_000L, Outcome.PASS, null, null, true},
         };
         for (int i = 0; i < samples.length; i++) {
             Object[] s = samples[i];
@@ -1197,28 +1501,29 @@ public class MainActivity extends Activity {
 
     /** 리포트 확인용: 이번 급여일 주기에 고루 퍼진 16건 (고른 이유 · 다음 날 회고 · 멈춘 질문 포함). */
     private void addSampleMonth() {
-        long now = System.currentTimeMillis();
-        BudgetEngine.State b = BudgetEngine.compute(store.settings(), store.records(), now, zone);
-        long start = b.cycleStart.atStartOfDay(zone).toInstant().toEpochMilli();
+        // 리포트는 지난달(끝난 급여 주기)을 기본으로 보여 주니, 예시 기록도 지난달 주기에 고르게 넣는다.
+        LocalDate[] prev = ReportViews.cycleAt(store.settings(), LocalDate.now(zone), -1);
+        long start = prev[0].atStartOfDay(zone).toInstant().toEpochMilli();
+        long now = prev[1].atStartOfDay(zone).toInstant().toEpochMilli();
         Object[][] samples = {
                 // 앱, 제목, 금액, 결과, 강도, 고른 이유, 다음 날 회고, 멈춘 질문, 야식, 식비
-                {TargetApp.MUSINSA, "울 코트 (예시)", 129_000L, Outcome.PREVENTED, Intensity.STRONG, null, null, 3, false, false},
-                {TargetApp.BAEMIN, "치킨 세트 (예시)", 23_000L, Outcome.REASON_PAY, Intensity.LIGHT, "그냥 먹고 싶어요", "후회돼요", 0, true, false},
-                {TargetApp.BAEMIN, "떡볶이 (예시)", 16_000L, Outcome.REASON_PAY, Intensity.LIGHT, "끼니 대용이에요", "만족해요", 0, false, false},
-                {TargetApp.COUPANG, "무선 이어폰 (예시)", 89_000L, Outcome.PREVENTED, Intensity.MEDIUM, null, null, 1, false, false},
-                {TargetApp.COUPANG, "휴지·세제 (예시)", 26_000L, Outcome.REASON_PAY, Intensity.LIGHT, "다 떨어졌어요", "만족해요", 0, false, false},
-                {TargetApp.MUSINSA, "셔츠 (예시)", 39_000L, Outcome.DELIBERATE_PAY, Intensity.MEDIUM, null, "후회돼요", 0, false, false},
-                {TargetApp.BAEMIN, "피자 (예시)", 28_000L, Outcome.REASON_PAY, Intensity.LIGHT, "그냥 먹고 싶어요", "후회돼요", 0, true, false},
-                {TargetApp.MUSINSA, "머리끈 세트 (예시)", 4_500L, Outcome.REASON_PAY, Intensity.LIGHT, "선물이에요", "만족해요", 0, false, false},
-                {TargetApp.BAEMIN, "회·초밥 세트 (예시)", 45_000L, Outcome.PREVENTED, Intensity.STRONG, null, null, 2, true, false},
-                {TargetApp.COUPANG, "운동화 (예시)", 69_000L, Outcome.DELIBERATE_PAY, Intensity.STRONG, null, "만족해요", 0, false, false},
-                {TargetApp.BAEMIN, "버거 세트 (예시)", 12_000L, Outcome.REASON_PAY, Intensity.LIGHT, "약속이 있어요", null, 0, false, false},
-                {TargetApp.COUPANG, "식료품 (예시)", 18_000L, Outcome.PASS, null, null, null, 0, false, true},
+                {TargetApp.MUSINSA, "울 코트", 129_000L, Outcome.PREVENTED, Intensity.STRONG, null, null, 3, false, false},
+                {TargetApp.BAEMIN, "교촌 허니콤보", 23_000L, Outcome.REASON_PAY, Intensity.LIGHT, "그냥 먹고 싶어요", "후회돼요", 0, true, false},
+                {TargetApp.BAEMIN, "떡볶이", 16_000L, Outcome.REASON_PAY, Intensity.LIGHT, "끼니 대신이에요", "만족해요", 0, false, false},
+                {TargetApp.COUPANG, "무선 이어폰", 89_000L, Outcome.PREVENTED, Intensity.MEDIUM, null, null, 1, false, false},
+                {TargetApp.COUPANG, "휴지·세제", 26_000L, Outcome.REASON_PAY, Intensity.LIGHT, "다 떨어졌어요", "만족해요", 0, false, false},
+                {TargetApp.MUSINSA, "스탠다드 옥스포드 셔츠", 39_000L, Outcome.DELIBERATE_PAY, Intensity.MEDIUM, null, "후회돼요", 0, false, false},
+                {TargetApp.BAEMIN, "도미노 포테이토 피자", 28_000L, Outcome.REASON_PAY, Intensity.LIGHT, "그냥 먹고 싶어요", "후회돼요", 0, true, false},
+                {TargetApp.MUSINSA, "머리끈 세트", 4_500L, Outcome.REASON_PAY, Intensity.LIGHT, "선물이에요", "만족해요", 0, false, false},
+                {TargetApp.BAEMIN, "회·초밥 세트", 45_000L, Outcome.PREVENTED, Intensity.STRONG, null, null, 2, true, false},
+                {TargetApp.COUPANG, "운동화", 69_000L, Outcome.DELIBERATE_PAY, Intensity.STRONG, null, "만족해요", 0, false, false},
+                {TargetApp.BAEMIN, "버거 세트", 12_000L, Outcome.REASON_PAY, Intensity.LIGHT, "약속이 있어요", null, 0, false, false},
+                {TargetApp.COUPANG, "식료품", 18_000L, Outcome.PASS, null, null, null, 0, false, true},
                 // 계좌 내역 (앱 없음): 리포트 카테고리 외식 · 카페 · 편의점, 마트는 식비
-                {null, "카페 · 학교 앞 커피 (예시)", 4_500L, Outcome.SYNC, null, null, null, 0, false, false},
-                {null, "편의점 · GS25 (예시)", 6_800L, Outcome.SYNC, null, null, null, 0, false, false},
-                {null, "외식 · 학교 앞 식당 (예시)", 9_000L, Outcome.SYNC, null, null, null, 0, false, false},
-                {null, "마트 · 동네 마트 (예시)", 22_000L, Outcome.SYNC, null, null, null, 0, false, true},
+                {null, "카페 · 학교 앞 커피", 4_500L, Outcome.SYNC, null, null, null, 0, false, false},
+                {null, "편의점 · GS25", 6_800L, Outcome.SYNC, null, null, null, 0, false, false},
+                {null, "외식 · 학교 앞 식당", 9_000L, Outcome.SYNC, null, null, null, 0, false, false},
+                {null, "마트 · 동네 마트", 22_000L, Outcome.SYNC, null, null, null, 0, false, true},
         };
         for (int i = 0; i < samples.length; i++) {
             Object[] s = samples[i];
@@ -1248,20 +1553,33 @@ public class MainActivity extends Activity {
     private static final java.util.Map<String, String[]> SAMPLE_QA = new java.util.HashMap<>();
 
     static {
-        SAMPLE_QA.put("울 코트 (예시)", new String[]{
+        SAMPLE_QA.put("울 코트", new String[]{
                 "Q1. 가진 게 없어서예요, 마음에 들어서예요? / A. 마음에 들어서요",
                 "Q2. 지난달 외투를 두 번 샀어요. 이번엔 뭐가 다를까요? / A. 사실 입던 코트로도 이번 겨울은 괜찮을 것 같아요",
                 "Q3. 결제하면 급여일까지 하루 약 7,500원으로 지내야 해요. 그래도 지금 살래요? / A. 다음으로 미룰게요"});
-        SAMPLE_QA.put("셔츠 (예시)", new String[]{
+        SAMPLE_QA.put("스탠다드 옥스포드 셔츠", new String[]{
                 "Q1. 가진 게 없어서예요, 마음에 들어서예요? / A. 마음에 들어서요",
                 "Q2. 다음에 사도 괜찮을까요? / A. 세일이 오늘까지라 놓치기 싫어요"});
-        SAMPLE_QA.put("운동화 (예시)", new String[]{
+        SAMPLE_QA.put("운동화", new String[]{
                 "Q1. 지금 쓰던 건 어떤 상태예요? / A. 다 떨어졌어요",
                 "Q2. 이번 달 쿠팡에서 벌써 3번 결제했어요. 이번엔 뭐가 다를까요? / A. 신던 운동화 밑창이 다 닳아서 매일 신을 거예요",
                 "Q3. 결제하면 급여일까지 하루 약 9,000원으로 지내야 해요. 그래도 지금 살래요? / A. 그래도 살래요"});
-        SAMPLE_QA.put("회·초밥 세트 (예시)", new String[]{
+        SAMPLE_QA.put("회·초밥 세트", new String[]{
                 "Q1. 4만 원이 넘는 야식이에요. 오늘 특별한 날이에요? / A. 그냥 먹고 싶어요",
                 "Q2. 지난주 야식 뒤에 '후회돼요'라고 답했어요. 오늘은 뭐가 달라요? / A. 다를 게 없네요, 내일 아침에 후회할 것 같아요"});
+    }
+
+    /** 테스트 페르소나 예산: 수입 · 고정지출 5종 · 식비(마트 · 쿠팡 식료품). */
+    private static void setBudget(Settings st, long income, long rent, long utilities, long phone, long transport,
+                                  long subscriptions, long mart, long coupangFood) {
+        st.income = income;
+        st.rent = rent;
+        st.utilities = utilities;
+        st.phone = phone;
+        st.transport = transport;
+        st.subscriptions = subscriptions;
+        st.martBudget = mart;
+        st.coupangFoodBudget = coupangFood;
     }
 
     private void addSync(String title, long amount, LocalDate day, int hour, int min, boolean food) {

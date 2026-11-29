@@ -21,10 +21,12 @@ import com.shimpyo.app.core.Enums.Decision;
 import com.shimpyo.app.core.Enums.Intensity;
 import com.shimpyo.app.core.Enums.TargetApp;
 import com.shimpyo.app.core.Enums.Trigger;
+import com.shimpyo.app.core.BudgetEngine;
 import com.shimpyo.app.core.Money;
 import com.shimpyo.app.core.Question;
 import com.shimpyo.app.core.QuestionTemplates;
 import com.shimpyo.app.core.Session;
+import com.shimpyo.app.core.TriggerEngine;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -206,14 +208,13 @@ final class OverlayController {
     }
 
     /** S08 처리 완료 토스트 (Figma Toast: 먹색 바탕, radius 14, 15 Medium / 12 Regular). */
-    void toast(String line1, String line2) {
-        removeToast();
-        Ui.applyTheme(ctx);
+    /** 토스트 모양 (숨숨이 + 두 줄). 렌더 확인용으로도 쓴다. */
+    FrameLayout toastView(String line1, String line2) {
         LinearLayout box = Ui.tintBox(ctx, Ui.BRAND, Ui.Pad.TOAST_H, Ui.Pad.TOAST_V);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setElevation(Ui.dp(ctx, Ui.Size.ELEVATION));
-        box.addView(new Sumsumi(ctx, Sumsumi.Mood.PROUD, true), Ui.square(ctx, Ui.Size.FACE_TOAST)); // 결제를 멈췄거나 마쳤을 때: 뿌듯한 숨숨이
+        box.addView(new Sumsumi(ctx, Sumsumi.Mood.PROUD, true), Ui.square(ctx, Ui.Size.FACE_TOAST));
         LinearLayout texts = Ui.v(ctx);
         texts.addView(Ui.text(ctx, line1, Ui.Font.BODY, Ui.ON_BRAND, Ui.MEDIUM));
         if (line2 != null && !line2.isEmpty()) {
@@ -226,6 +227,13 @@ final class OverlayController {
         bp.rightMargin = Ui.dp(ctx, Ui.Pad.SCREEN_H);
         bp.bottomMargin = Ui.dp(ctx, Ui.Space.ROW);
         wrap.addView(box, bp);
+        return wrap;
+    }
+
+    void toast(String line1, String line2) {
+        removeToast();
+        Ui.applyTheme(ctx);
+        FrameLayout wrap = toastView(line1, line2);
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -264,9 +272,7 @@ final class OverlayController {
         Session s = session;
         sheet.removeAllViews();
         // 서비스 색: 시트 바탕은 연초록, 말풍선 · 입력칸은 흰색
-        sheet.setBackground(new Motif(ctx, Ui.BRAND_LIGHT, Ui.Radius.SHEET, Ui.GREEN, Ui.MOTIF_ALPHA, Motif.Side.LEFT, 5)
-                .topCornersOnly().band(Ui.Pad.SHEET_TOP + Ui.Size.FACE_HEADER + Ui.Space.BLOCK)); // 숨숨이 무늬: 머리줄 숨숨이 둘레에만
-        add(headerRow(s), 0);
+        sheet.setBackground(Ui.corners(ctx, Ui.BRAND_LIGHT, Ui.Radius.SHEET, Ui.Radius.SHEET, 0, 0));
         // 방금 멈춘 뒤 다시 결제를 누른 경우: 첫 화면에만 맥락 한 줄을 붙인다.
         if (s.retryAfterStop && s.answers.isEmpty()) {
             add(Ui.tintNote(ctx, QuestionTemplates.retryLine(s.attempt.app), Ui.Font.SMALL, Ui.BRAND, Ui.Radius.NOTE, Ui.Pad.RETRY_NOTE_H, Ui.Pad.RETRY_NOTE_V), Ui.Space.STACK);
@@ -292,49 +298,52 @@ final class OverlayController {
         return Ui.WHITE;
     }
 
-    /** 머리줄: 숨숨이(숨 고르는 얼굴) · "숨숨이" · 앱과 금액 / 진행 점 · X. 트리거·강도 같은 시스템 용어는 보이지 않는다. */
-    private View headerRow(Session s) {
-        LinearLayout row = Ui.h(ctx);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(new Sumsumi(ctx, Sumsumi.Mood.BREATHE, true).breathing(), Ui.square(ctx, Ui.Size.FACE_HEADER));
-        LinearLayout name = Ui.v(ctx);
-        name.addView(Ui.text(ctx, "숨숨이", Ui.Font.LABEL, Ui.GREEN, Ui.BOLD));
-        String where = s.attempt.app == null ? "" : (s.attempt.app == TargetApp.BAEMIN ? "배민" : s.attempt.app.label) + " · ";
-        name.addView(Ui.text(ctx, where + Money.won(s.attempt.amount) + " 결제 전에 잠깐", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR));
-        Ui.inlineFill(row, name, Ui.Space.ITEM);
-        if (s.eval.intensity != Intensity.LIGHT) {
-            int total = s.total();
-            int current = s.inDecisionStep() ? total : Math.min(s.index + 1, total);
-            Ui.inline(row, Ui.steps(ctx, current, total, true), Ui.Space.TIGHT);
-        }
-        Ui.inline(row, Ui.closeButton(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
-        return row;
-    }
-
-    /** 제목 아래 사실 한 줄: 계산값만 쓴다 (AI 아님). */
-    private String factBefore(Session s, boolean withAmount) {
-        if (s.eval.has(Trigger.FIN_RISK) && s.eval.budget != null) {
-            long after = s.eval.budget.todaySpent + s.eval.discretionary;
-            String head = withAmount ? Money.won(s.attempt.amount) + "을 결제하면" : "결제하면";
-            return head + " 오늘 " + Money.won(after) + " · 오늘 한도 " + Money.won(s.eval.budget.limit);
-        }
-        return QuestionTemplates.factLine(s.eval, s.attempt);
-    }
-
     /** B2 가벼움: 고정 질문 1개 + 이유 칩. */
     private void renderLight(Session s) {
         boolean baemin = s.attempt.app == TargetApp.BAEMIN;
         String head = QuestionTemplates.lightHeadline(s.eval, s.attempt).replace("결제하면 ", "").trim();
         if (head.endsWith(".")) head = head.substring(0, head.length() - 1);
-        add(Ui.heading(ctx, head), Ui.Space.STACK);
-        add(Ui.factBox(ctx, factBefore(s, false)), Ui.Space.STACK);
+        addTopRow(Ui.heading(ctx, Ui.keepAll(head)), s);
         add(Ui.body(ctx, baemin ? "지금 시키려는 이유가 뭐예요?" : "지금 사려는 이유가 뭐예요?"), Ui.Space.STACK);
         List<TextView> chips = new ArrayList<>();
-        for (String c : QuestionTemplates.lightChips(s.eval, s.attempt)) {
-            chips.add(Ui.chip(ctx, c, false, v -> cb.onReason(s, c)));
+        List<String> reasons = s.lightChips != null ? s.lightChips : QuestionTemplates.lightChips(s.eval, s.attempt);
+        for (String c : reasons) {
+            chips.add(Ui.chipCompact(ctx, c, v -> cb.onReason(s, c)));
         }
         add(Ui.chipFlow(ctx, chips), Ui.Space.STACK);
         add(stopButton(s), Ui.Space.STACK);
+    }
+
+    /** 질문 화면 맨 위 줄: 왼쪽에 "오늘 남은 돈 · 결제 금액" 한 줄, 오른쪽에 작은 ✕. 숫자는 계산값. */
+    private void addContextRow(Session s) {
+        LinearLayout row = Ui.h(ctx);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = Ui.text(ctx, "", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR);
+        t.setText(contextLine(s));
+        Ui.inlineFill(row, t, 2);
+        Ui.inline(row, Ui.closeButtonSmall(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
+        add(row, 4);
+    }
+
+    private CharSequence contextLine(Session s) {
+        BudgetEngine.State b = s.eval.budget;
+        String pay = Money.won(s.attempt.amount);
+        String head = b == null ? "결제 금액 " : b.available >= 0 ? "오늘 남은 돈 " + Money.won(b.available) + " · 결제 금액 " : "오늘 한도 초과 · 결제 금액 ";
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(head);
+        int st = sb.length();
+        sb.append(pay);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.TEXT), st, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), st, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
+    }
+
+    /** 맨 위 줄: 왼쪽 내용(제목·채팅) + 오른쪽 위 작은 ✕. 위쪽 머리줄은 두지 않는다. */
+    private void addTopRow(View left, Session s) {
+        LinearLayout row = Ui.h(ctx);
+        row.setGravity(Gravity.TOP);
+        Ui.inlineFill(row, left, 0);
+        Ui.inline(row, Ui.closeButtonSmall(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
+        add(row, sheet.getChildCount() == 0 ? 0 : Ui.Space.STACK);
     }
 
     /** [그만둘게요]: 개입 화면에서 항상 가장 큰 Primary 버튼. */
@@ -348,8 +357,6 @@ final class OverlayController {
             renderDecision(s);
             return;
         }
-        add(Ui.heading(ctx, "잠깐, 쉼표 하나 찍을까요?"), Ui.Space.STACK);
-        if (s.answers.isEmpty()) add(Ui.factBox(ctx, factBefore(s, true)), Ui.Space.STACK);
 
         // 대화 영역: 내용만큼 늘어나고, 길어지면 화면의 45%까지만 차지하고 스크롤
         int maxH = (int) (ctx.getResources().getDisplayMetrics().heightPixels * 0.45);
@@ -368,7 +375,8 @@ final class OverlayController {
         } else {
             Ui.stack(conv, aiBubble(q.text, false), n > 0 ? Ui.Space.STACK : 0);
         }
-        add(scroll, Ui.Space.STACK);
+        addContextRow(s);
+        add(scroll, 8);
         scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
 
         if (q != null && !s.loading) {
@@ -378,19 +386,24 @@ final class OverlayController {
             }
             if (!q.chips.isEmpty()) {
                 List<TextView> chips = new ArrayList<>();
-                for (Question.Chip c : q.chips) chips.add(Ui.chip(ctx, c.label, false, v -> answer(s, c.label, c.decision)));
+                for (Question.Chip c : q.chips) chips.add(Ui.chipCompact(ctx, c.label, v -> answer(s, c.label, c.decision)));
                 add(Ui.chipFlow(ctx, chips), Ui.Space.STACK);
             }
-            add(optionalInput(s), Ui.Space.STACK);
+            add(chatInput(s, false), Ui.Space.STACK);
         }
         add(stopButton(s), Ui.Space.STACK);
     }
 
-    /** Input (선택): 회색 바탕, 입력하면 오른쪽에 [보내기]가 나타난다. 키보드의 보내기로도 전송. */
-    private View optionalInput(Session s) {
+    /**
+     * 채팅 입력칸 (선택 · 필수 공통): 글을 쓰고 키보드의 보내기(또는 입력칸 오른쪽 [보내기])를 누르면 그 답으로 바로 다음 단계로 넘어간다.
+     * 필수 질문은 먹색 테두리 + 안내 문구가 붙고, 따로 [다음] 버튼은 없다.
+     */
+    private View chatInput(Session s, boolean required) {
         LinearLayout box = Ui.h(ctx);
-        box.setBackground(Ui.round(ctx, fieldBg(), Ui.Radius.INPUT));
-        EditText in = bareInput("직접 입력 (선택)");
+        box.setBackground(required
+                ? Ui.roundStroke(ctx, Ui.WHITE, Ui.Radius.INPUT, Ui.BRAND, Ui.Size.STROKE_STRONG)
+                : Ui.round(ctx, fieldBg(), Ui.Radius.INPUT));
+        EditText in = bareInput(required ? "직접 입력해 주세요" : "직접 입력 (선택)");
         box.addView(in, Ui.weight1());
         TextView send = Ui.text(ctx, "보내기", Ui.Font.BODY, Ui.BRAND, Ui.BOLD);
         Ui.pad(send, ctx, Ui.Pad.SEND_LEFT, Ui.Pad.INPUT_V, Ui.Pad.INPUT_H, Ui.Pad.INPUT_V);
@@ -418,37 +431,17 @@ final class OverlayController {
             submit.run();
             return true;
         });
-        return box;
+        if (!required) return box;
+        LinearLayout col = Ui.v(ctx);
+        col.addView(box, Ui.fillW());
+        TextView help = Ui.text(ctx, "이 질문은 직접 입력해야 해요. 보내면 바로 다음으로 넘어가요", Ui.Font.CAPTION, Ui.BRAND, Ui.REGULAR);
+        Ui.stack(col, help, Ui.Space.TIGHT);
+        return col;
     }
 
-    /** C2 Input (필수): 먹색 1.5dp 테두리 + 안내 문구, [다음] 보조 버튼. */
+    /** C2 필수 입력 질문: 채팅 입력칸 + [그만둘게요]. 다음 버튼 없이 보내면 자동으로 진행. */
     private void renderRequiredInput(Session s) {
-        LinearLayout box = Ui.v(ctx);
-        box.setBackground(Ui.roundStroke(ctx, Ui.WHITE, Ui.Radius.INPUT, Ui.BRAND, Ui.Size.STROKE_STRONG));
-        EditText in = bareInput("직접 입력해 주세요");
-        in.setSingleLine(false);
-        in.setMaxLines(3);
-        box.addView(in, Ui.fillW());
-        TextView help = Ui.text(ctx, "이 질문은 직접 입력해야 다음으로 넘어가요", Ui.Font.CAPTION, Ui.BRAND, Ui.REGULAR);
-        Ui.pad(help, ctx, Ui.Pad.INPUT_H, 0, Ui.Pad.INPUT_H, Ui.Pad.INPUT_V);
-        box.addView(help, Ui.fillW());
-        in.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
-            public void onTextChanged(CharSequence a, int b, int c, int d) {}
-            public void afterTextChanged(android.text.Editable e) {
-                draft = e.toString();
-            }
-        });
-        add(box, Ui.Space.STACK);
-        add(Ui.button(ctx, "다음", false, v -> {
-            String t = in.getText().toString().trim();
-            if (t.length() < 2) {
-                in.setError("두 글자 이상 적어 주세요");
-                return;
-            }
-            draft = "";
-            answer(s, t, Decision.NONE);
-        }), Ui.Space.STACK);
+        add(chatInput(s, true), Ui.Space.STACK);
         add(stopButton(s), Ui.Space.STACK);
     }
 
@@ -461,31 +454,39 @@ final class OverlayController {
         return in;
     }
 
-    /** 질문 유형을 '내 답' 요약의 짧은 이름으로. */
-    private static String shortName(Question q, int index) {
-        if (q == null || q.type == null) return "질문 " + (index + 1);
-        switch (q.type) {
-            case "필요vs욕구": return "이유";
-            case "시점": return "미루기";
-            case "패턴": return "야식 패턴";
-            case "과거 연결": return "지난번과 다른 점";
-            case "미래의 나": return "급여일까지 지내기";
-            default: return q.type;
-        }
-    }
-
     /** A4·C3 결정 화면: 마지막 답에 결정이 없을 때만. */
     private void renderDecision(Session s) {
-        add(Ui.title(ctx, "어떻게 할까요?"), Ui.Space.STACK);
-        add(Ui.factBox(ctx, QuestionTemplates.factLine(s.eval, s.attempt)), Ui.Space.STACK);
-        LinearLayout mine = Ui.tintBox(ctx, fieldBg(), Ui.Pad.ANSWER_BOX, Ui.Pad.ANSWER_BOX);
-        mine.addView(Ui.caption(ctx, "내 답"));
-        int n = Math.min(s.answers.size(), s.questions.size());
-        for (int i = 0; i < n; i++) {
-            Ui.stack(mine, Ui.text(ctx, shortName(s.questions.get(i), i) + " → " + s.answers.get(i), Ui.Font.BODY, Ui.TEXT, Ui.REGULAR), Ui.Space.TIGHT);
+        if (s.summaryText == null && !s.summaryLoading) { // 답 정리 문장을 아직 안 만들었다 → 준비 요청
+            s.summaryLoading = true;
+            cb.requestNext(s);
         }
-        add(mine, Ui.Space.STACK);
-        add(stopButton(s), Ui.Space.STACK);
+        LinearLayout titleRow = Ui.h(ctx);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(new Sumsumi(ctx, Sumsumi.Mood.BREATHE, true), Ui.square(ctx, Ui.Size.FACE_HEADER));
+        Ui.inlineFill(titleRow, Ui.text(ctx, "어떻게 할까요?", 15, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM); // 제목은 작게(15sp)
+        Ui.inline(titleRow, Ui.closeButtonSmall(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
+        add(titleRow, sheet.getChildCount() == 0 ? 0 : Ui.Space.STACK);
+        // 내 답을 한 줄로 묶고 추천 방향을 이어서 말한다 (결정은 아래 버튼으로 사용자가). 줄은 글자 수에 맞춰 자연스럽게 넘어간다.
+        if (s.summaryLoading || s.summaryText == null) {
+            add(Ui.text(ctx, "숨숨이가 지금까지의 답을 정리하는 중…", Ui.Font.BODY, Ui.SUBTLE, Ui.MEDIUM), Ui.Space.STACK);
+        } else {
+            LinearLayout sum = Ui.tintBox(ctx, fieldBg(), 18, 18);
+            TextView t = Ui.text(ctx, "", 16, Ui.TEXT, Ui.REGULAR);
+            // 읽기 편하게: 글자 크기 16, 줄 사이 넉넉히, 낱말 가운데서 줄이 안 바뀌게
+            t.setLineSpacing(Ui.dp(ctx, 7), 1.0f);
+            android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(Ui.keepAll(s.summaryText));
+            if (s.adviceText != null && !s.adviceText.isEmpty()) {
+                sb.append(' ');
+                int from = sb.length();
+                sb.append(Ui.keepAll(s.adviceText));
+                sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.GREEN), from, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            t.setText(sb);
+            sum.addView(t);
+            add(sum, 16);
+        }
+        add(stopButton(s), 18);
         // [그만둘게요]보다 작게 둔다 (CLAUDE.md UI 규칙: 결제로 바로 넘어가는 큰 버튼은 만들지 않는다).
         TextView buy = Ui.linkButton(ctx, s.attempt.app == TargetApp.BAEMIN ? "그래도 시킬게요" : "그래도 살게요", v -> cb.onBuy(s));
         add(Ui.centered(ctx, buy), Ui.Space.STACK);
@@ -501,6 +502,6 @@ final class OverlayController {
         }
         if (d == Decision.STOP) cb.onStop(s);
         else if (d == Decision.BUY) cb.onBuy(s);
-        else render();
+        else render(); // 결정이 없는 마지막 답 → 결정 화면 (정리 문장은 renderDecision이 준비를 요청)
     }
 }
