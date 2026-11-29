@@ -23,8 +23,8 @@ android {
         applicationId = "com.shimpyo.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 50
-        versionName = "0.50"
+        versionCode = 51
+        versionName = "0.51"
         buildConfigField("String", "CLAUDE_API_KEY", "\"" + claudeApiKey.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
     }
 

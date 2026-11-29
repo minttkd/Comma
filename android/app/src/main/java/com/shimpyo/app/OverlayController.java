@@ -387,16 +387,21 @@ final class OverlayController {
                 for (Question.Chip c : q.chips) chips.add(Ui.chipCompact(ctx, c.label, v -> answer(s, c.label, c.decision)));
                 add(Ui.chipFlow(ctx, chips), Ui.Space.STACK);
             }
-            add(optionalInput(s), Ui.Space.STACK);
+            add(chatInput(s, false), Ui.Space.STACK);
         }
         add(stopButton(s), Ui.Space.STACK);
     }
 
-    /** Input (선택): 회색 바탕, 입력하면 오른쪽에 [보내기]가 나타난다. 키보드의 보내기로도 전송. */
-    private View optionalInput(Session s) {
+    /**
+     * 채팅 입력칸 (선택 · 필수 공통): 글을 쓰고 키보드의 보내기(또는 입력칸 오른쪽 [보내기])를 누르면 그 답으로 바로 다음 단계로 넘어간다.
+     * 필수 질문은 먹색 테두리 + 안내 문구가 붙고, 따로 [다음] 버튼은 없다.
+     */
+    private View chatInput(Session s, boolean required) {
         LinearLayout box = Ui.h(ctx);
-        box.setBackground(Ui.round(ctx, fieldBg(), Ui.Radius.INPUT));
-        EditText in = bareInput("직접 입력 (선택)");
+        box.setBackground(required
+                ? Ui.roundStroke(ctx, Ui.WHITE, Ui.Radius.INPUT, Ui.BRAND, Ui.Size.STROKE_STRONG)
+                : Ui.round(ctx, fieldBg(), Ui.Radius.INPUT));
+        EditText in = bareInput(required ? "직접 입력해 주세요" : "직접 입력 (선택)");
         box.addView(in, Ui.weight1());
         TextView send = Ui.text(ctx, "보내기", Ui.Font.BODY, Ui.BRAND, Ui.BOLD);
         Ui.pad(send, ctx, Ui.Pad.SEND_LEFT, Ui.Pad.INPUT_V, Ui.Pad.INPUT_H, Ui.Pad.INPUT_V);
@@ -424,37 +429,17 @@ final class OverlayController {
             submit.run();
             return true;
         });
-        return box;
+        if (!required) return box;
+        LinearLayout col = Ui.v(ctx);
+        col.addView(box, Ui.fillW());
+        TextView help = Ui.text(ctx, "이 질문은 직접 입력해야 해요. 보내면 바로 다음으로 넘어가요", Ui.Font.CAPTION, Ui.BRAND, Ui.REGULAR);
+        Ui.stack(col, help, Ui.Space.TIGHT);
+        return col;
     }
 
-    /** C2 Input (필수): 먹색 1.5dp 테두리 + 안내 문구, [다음] 보조 버튼. */
+    /** C2 필수 입력 질문: 채팅 입력칸 + [그만둘게요]. 다음 버튼 없이 보내면 자동으로 진행. */
     private void renderRequiredInput(Session s) {
-        LinearLayout box = Ui.v(ctx);
-        box.setBackground(Ui.roundStroke(ctx, Ui.WHITE, Ui.Radius.INPUT, Ui.BRAND, Ui.Size.STROKE_STRONG));
-        EditText in = bareInput("직접 입력해 주세요");
-        in.setSingleLine(false);
-        in.setMaxLines(3);
-        box.addView(in, Ui.fillW());
-        TextView help = Ui.text(ctx, "이 질문은 직접 입력해야 다음으로 넘어가요", Ui.Font.CAPTION, Ui.BRAND, Ui.REGULAR);
-        Ui.pad(help, ctx, Ui.Pad.INPUT_H, 0, Ui.Pad.INPUT_H, Ui.Pad.INPUT_V);
-        box.addView(help, Ui.fillW());
-        in.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
-            public void onTextChanged(CharSequence a, int b, int c, int d) {}
-            public void afterTextChanged(android.text.Editable e) {
-                draft = e.toString();
-            }
-        });
-        add(box, Ui.Space.STACK);
-        add(Ui.button(ctx, "다음", false, v -> {
-            String t = in.getText().toString().trim();
-            if (t.length() < 2) {
-                in.setError("두 글자 이상 적어 주세요");
-                return;
-            }
-            draft = "";
-            answer(s, t, Decision.NONE);
-        }), Ui.Space.STACK);
+        add(chatInput(s, true), Ui.Space.STACK);
         add(stopButton(s), Ui.Space.STACK);
     }
 
@@ -476,7 +461,7 @@ final class OverlayController {
         LinearLayout titleRow = Ui.h(ctx);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
         titleRow.addView(new Sumsumi(ctx, Sumsumi.Mood.BREATHE, true), Ui.square(ctx, Ui.Size.HEADER_FACE));
-        Ui.inlineFill(titleRow, Ui.title(ctx, "어떻게 할까요?"), Ui.Space.ITEM);
+        Ui.inlineFill(titleRow, Ui.text(ctx, "어떻게 할까요?", 15, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM); // 제목은 작게(15sp)
         Ui.inline(titleRow, Ui.closeButtonSmall(ctx, v -> cb.onClose(s)), Ui.Space.TIGHT);
         add(titleRow, sheet.getChildCount() == 0 ? 0 : Ui.Space.STACK);
         // 내 답을 한 줄로 묶고 추천 방향을 이어서 말한다 (결정은 아래 버튼으로 사용자가). 줄은 글자 수에 맞춰 자연스럽게 넘어간다.
