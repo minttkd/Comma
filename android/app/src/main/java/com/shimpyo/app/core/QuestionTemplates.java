@@ -210,15 +210,27 @@ public final class QuestionTemplates {
 
     /**
      * 결정 단계의 "내 답 정리 + 추천 방향" 기본 문장 (AI가 없거나 늦을 때). [0]=정리, [1]=추천.
+     * 정리는 답을 따옴표로 늘어놓지 않고, 질문에 비추어 그 답이 무슨 뜻인지 풀어 쓴다
+     * (예: "끼니 대신이 아니라 그냥 당겨서 시키는 거고, 주말까지 미룰 수 있을지는 아직 모르겠다고 하셨어요.").
      * 추천은 오늘 한도·여윳돈 같은 계산값만 근거로 삼고, 결정은 사용자에게 남긴다.
      */
-    public static String[] fallbackSummary(Evaluation e, PaymentAttempt a, List<String> answers) {
-        StringBuilder sum = new StringBuilder();
+    public static String[] fallbackSummary(Evaluation e, PaymentAttempt a, List<Question> questions, List<String> answers) {
+        List<String[]> parts = new ArrayList<>();
         for (int i = 0; i < answers.size(); i++) {
-            if (i > 0) sum.append(", ");
-            sum.append('\'').append(answers.get(i)).append('\'');
+            Question q = questions != null && i < questions.size() ? questions.get(i) : null;
+            parts.add(meaning(q, answers.get(i), a));
         }
-        String summary = answers.isEmpty() ? "아직 답이 없어요." : sum + "라고 답해 주셨어요.";
+        String summary;
+        if (parts.isEmpty()) summary = "아직 답이 없어요.";
+        else {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.size(); i++) {
+                boolean last = i == parts.size() - 1;
+                if (i > 0) sb.append(", ");
+                sb.append(last ? parts.get(i)[1] : parts.get(i)[0]);
+            }
+            summary = sb + ".";
+        }
         String advice;
         if (e.has(Trigger.FIN_RISK) && e.overLimit > 0) {
             advice = "오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. 오늘은 미루고 내일 다시 생각해 보는 쪽을 추천해요.";
@@ -228,6 +240,46 @@ public final class QuestionTemplates {
             advice = "오늘 한도 안이에요. 필요한 거라면 괜찮고, 확신이 없다면 하루만 미뤄 봐도 좋아요.";
         }
         return new String[]{summary, advice};
+    }
+
+    /** 질문 없이 답만 있을 때 (예전 호출). */
+    public static String[] fallbackSummary(Evaluation e, PaymentAttempt a, List<String> answers) {
+        return fallbackSummary(e, a, null, answers);
+    }
+
+    /** 답 하나가 그 질문에서 무슨 뜻인지: [0] 이어지는 꼴("…고"), [1] 끝맺는 꼴("…요"). */
+    static String[] meaning(Question q, String answer, PaymentAttempt a) {
+        String t = answer == null ? "" : answer.trim();
+        boolean baemin = a != null && a.app == TargetApp.BAEMIN;
+        String type = q == null ? "" : q.type;
+        switch (t) {
+            case "끼니 대신이에요": return new String[]{"끼니 대신 시키는 거고", "끼니 대신 시키는 거라고 하셨어요"};
+            case "그냥 당겨요": return new String[]{"끼니 대신이 아니라 그냥 당겨서 시키는 거고", "끼니 대신이 아니라 그냥 당겨서 시키는 거라고 하셨어요"};
+            case "특별한 날이에요": return new String[]{"오늘은 특별한 날이고", "오늘은 특별한 날이라고 하셨어요"};
+            case "그냥 먹고 싶어요": return new String[]{"특별한 날은 아니지만 먹고 싶은 거고", "특별한 날은 아니지만 먹고 싶은 거라고 하셨어요"};
+            case "다 떨어졌어요": return new String[]{"쓰던 게 다 떨어졌고", "쓰던 게 다 떨어졌다고 하셨어요"};
+            case "아직 조금 있어요": return new String[]{"쓰던 게 아직 조금 남아 있고", "쓰던 게 아직 조금 남아 있다고 하셨어요"};
+            case "없어서요": return new String[]{"가진 게 없어서 사려는 거고", "가진 게 없어서 사려는 거라고 하셨어요"};
+            case "마음에 들어서요": return new String[]{"꼭 필요해서라기보다 마음에 들어서 사려는 거고", "꼭 필요해서라기보다 마음에 들어서 사려는 거라고 하셨어요"};
+            case "둘 다예요": return new String[]{"필요하기도 하고 마음에도 들어서 사려는 거고", "필요하기도 하고 마음에도 든다고 하셨어요"};
+            case "필요해요": return new String[]{"필요해서 사려는 거고", "필요해서 사려는 거라고 하셨어요"};
+            case "갖고 싶어요": return new String[]{"필요하다기보다 갖고 싶은 거고", "필요하다기보다 갖고 싶은 거라고 하셨어요"};
+            case "잘 모르겠어요":
+                switch (type) {
+                    case "필요vs욕구": return new String[]{"왜 " + (baemin ? "시키고" : "사고") + " 싶은지는 아직 분명하지 않고", "왜 " + (baemin ? "시키고" : "사고") + " 싶은지는 아직 분명하지 않다고 하셨어요"};
+                    case "시점": return baemin
+                            ? new String[]{"주말까지 미룰 수 있을지는 아직 모르겠고", "주말까지 미룰 수 있을지는 아직 모르겠다고 하셨어요"}
+                            : new String[]{"다음으로 미뤄도 될지는 아직 모르겠고", "다음으로 미뤄도 될지는 아직 모르겠다고 하셨어요"};
+                    case "패턴": return new String[]{"주말로 미룰지는 아직 정하지 못했고", "주말로 미룰지는 아직 정하지 못했다고 하셨어요"};
+                    case "미래의 나": return new String[]{"결제한 뒤 남은 기간을 어떻게 지낼지는 아직 확신이 없고", "결제한 뒤 남은 기간을 어떻게 지낼지는 아직 확신이 없다고 하셨어요"};
+                    default: return new String[]{"아직 마음을 정하지 못했고", "아직 마음을 정하지 못했다고 하셨어요"};
+                }
+            default:
+                break;
+        }
+        if ("과거 연결".equals(type)) // 직접 쓴 답: 사용자의 말을 그대로 옮기되, 무엇에 대한 답인지 붙인다
+            return new String[]{"지난번과 다른 점으로는 '" + t + "'라고 하셨고", "지난번과 다른 점으로는 '" + t + "'라고 하셨어요"};
+        return new String[]{"'" + t + "'라고 하셨고", "'" + t + "'라고 하셨어요"};
     }
 
     /** 직접 입력한 답에서 결정을 추정한다 (마지막 질문용). */

@@ -459,8 +459,12 @@ public class EngineTest {
         PaymentAttempt a = attempt(TargetApp.BAEMIN, 23_000, "교촌 허니콤보", null, false);
         Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(19, 0), Z, 0);
         assertTrue(e.overLimit > 0);
-        String[] r = QuestionTemplates.fallbackSummary(e, a, java.util.Arrays.asList("그냥 당겨요", "잘 모르겠어요"));
-        assertEquals("'그냥 당겨요', '잘 모르겠어요'라고 답해 주셨어요.", r[0]);
+        java.util.List<com.shimpyo.app.core.Question> qs = java.util.Arrays.asList(
+                QuestionTemplates.build(e, a, 0, new QuestionTemplates.History()), QuestionTemplates.build(e, a, 1, new QuestionTemplates.History()));
+        String[] r = QuestionTemplates.fallbackSummary(e, a, qs, java.util.Arrays.asList("그냥 당겨요", "잘 모르겠어요"));
+        // 답을 늘어놓지 않고 무슨 뜻인지 풀어 쓴다
+        assertEquals("끼니 대신이 아니라 그냥 당겨서 시키는 거고, 주말까지 미룰 수 있을지는 아직 모르겠다고 하셨어요.", r[0]);
+        assertFalse(r[0].contains("'"));
         assertTrue(r[1].contains(Money.won(e.overLimit)));
         assertTrue(r[1].contains("미루"));
         assertFalse(r[1].contains("충동"));

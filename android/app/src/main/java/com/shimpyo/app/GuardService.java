@@ -607,7 +607,7 @@ public class GuardService extends AccessibilityService implements OverlayControl
                 String[] r = ClaudeClient.summarize(st, s, history(s));
                 if (r == null) {
                     if (st.hasApiKey()) store.log("AI 정리 실패/지연 → 기본 문장 (" + ClaudeClient.lastError + ")");
-                    r = QuestionTemplates.fallbackSummary(s.eval, s.attempt, s.answers);
+                    r = QuestionTemplates.fallbackSummary(s.eval, s.attempt, s.questions, s.answers);
                 }
                 String[] fin = r;
                 main.postDelayed(() -> {
