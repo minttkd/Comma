@@ -1,11 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 쉼표 모양 아이콘 (108dp 캔버스, 가운데 66dp가 안전 영역) -->
+<!-- 숨숨이 얼굴 아이콘 (108dp 캔버스, 가운데 66dp가 안전 영역). 앱 안 숨숨이(Sumsumi.java)와 같은 좌표를 줄여 그린다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,38 C61.7,38 68,44.3 68,52 C68,63 60,72 48,76 L46,72 C53,69 57,65 58,60 C56.6,60.6 55.3,61 54,61 C47.4,61 42,55.9 42,49.5 C42,43.1 47.4,38 54,38 Z" />
+    <group android:scaleX="0.33" android:scaleY="0.33" android:translateX="21" android:translateY="16.4">
+        <!-- 줄기 -->
+        <path android:strokeColor="#37624C" android:strokeWidth="5" android:strokeLineCap="round"
+            android:pathData="M104,70 C104,62 106,56 110,50" />
+        <!-- 쉼표 잎 -->
+        <group android:scaleX="0.26" android:scaleY="0.26" android:translateX="88" android:translateY="10">
+            <path android:fillColor="#37624C"
+                android:pathData="M100,33 C134,33 162,61 162,95 C162,146 132,183 86,204 C80,207 75,200 80,196 C104,178 117,160 121,147 C114,152 107,157 100,157 C66,157 38,129 38,95 C38,61 66,33 100,33 Z" />
+        </group>
+        <!-- 발 -->
+        <path android:fillColor="#292D2B" android:pathData="M64,204 a14,8 0 1,0 28,0 a14,8 0 1,0 -28,0 Z" />
+        <path android:fillColor="#292D2B" android:pathData="M108,204 a14,8 0 1,0 28,0 a14,8 0 1,0 -28,0 Z" />
+        <!-- 몸통 -->
+        <path android:fillColor="#FFFFFF" android:strokeColor="#292D2B" android:strokeWidth="6"
+            android:pathData="M30,150 C30,96 62,70 100,70 C138,70 170,96 170,150 C170,188 140,204 100,204 C60,204 30,188 30,150 Z" />
+        <!-- 윤기 -->
+        <group android:rotation="-25" android:pivotX="68" android:pivotY="102">
+            <path android:fillColor="#DDE8E0" android:pathData="M56,102 a12,6 0 1,0 24,0 a12,6 0 1,0 -24,0 Z" />
+        </group>
+        <!-- 볼 -->
+        <path android:fillColor="#F2C2B0" android:pathData="M55,158 a9,5 0 1,0 18,0 a9,5 0 1,0 -18,0 Z" />
+        <path android:fillColor="#F2C2B0" android:pathData="M127,158 a9,5 0 1,0 18,0 a9,5 0 1,0 -18,0 Z" />
+        <!-- 눈 -->
+        <path android:fillColor="#292D2B" android:pathData="M75.5,140 a4.5,6.5 0 1,0 9,0 a4.5,6.5 0 1,0 -9,0 Z" />
+        <path android:fillColor="#292D2B" android:pathData="M115.5,140 a4.5,6.5 0 1,0 9,0 a4.5,6.5 0 1,0 -9,0 Z" />
+        <!-- 입 -->
+        <path android:strokeColor="#292D2B" android:strokeWidth="4" android:strokeLineCap="round"
+            android:pathData="M93,158 Q100,165 107,158" />
+    </group>
 </vector>
