@@ -149,6 +149,7 @@ public class MainActivity extends Activity {
         if (onboardStep > ONBOARD_PERMISSION) { // 권한 안내에서 뒤로 가면 첫 화면이 아니라 앱을 닫는다
             onboardStep--;
             refresh();
+            slideIn(-1);
             return;
         }
         if (onboardStep == ONBOARD_DONE && page != PAGE_HOME) {
@@ -161,8 +162,29 @@ public class MainActivity extends Activity {
     /** 화면 하나로 이동 (홈 · 기록 · 리포트 · 설정). */
     private void open(int p) {
         if ((p == PAGE_RECORDS || p == PAGE_STOPPED) && p != page) listOffset = 0;
+        int dir = p == PAGE_HOME && page != PAGE_HOME ? -1 : 1; // 홈으로 돌아올 때는 왼쪽에서, 나머지는 오른쪽에서
         page = p;
         refresh();
+        slideIn(dir);
+    }
+
+    // ------------------------------------------------------------------ 화면 전환 (버튼을 누르고 넘어갈 때 툭 바뀌지 않게)
+
+    private static final int TRANSITION_MS = 260;
+
+    /** 새로 그린 화면이 살짝 옆에서 밀려 들어오며 나타난다. dir 1 = 앞으로(오른쪽에서), -1 = 뒤로(왼쪽에서). */
+    private void slideIn(int dir) {
+        animateIn(scroll, dir, 0);
+        if (footer.getVisibility() == View.VISIBLE) animateIn(footer, 0, 0);
+    }
+
+    private void animateIn(View v, int dir, int dy) {
+        v.animate().cancel();
+        v.setAlpha(0f);
+        v.setTranslationX(Ui.dp(this, 28) * dir);
+        v.setTranslationY(Ui.dp(this, dy));
+        v.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(TRANSITION_MS)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.8f)).start();
     }
 
     /** 지금 상태(온보딩 단계·화면)에 맞는 화면을 처음부터 다시 그린다. */
@@ -201,8 +223,10 @@ public class MainActivity extends Activity {
     }
 
     private void goOnboarding(int step) {
+        int dir = step >= onboardStep ? 1 : -1;
         onboardStep = step;
         refresh();
+        slideIn(dir);
     }
 
     boolean serviceEnabled() {
@@ -471,17 +495,23 @@ public class MainActivity extends Activity {
     private void showBankLink(Banks.Bank b) {
         bankAccountPick = 0;
         bankLinkConsent = false;
-        showBankLayer(bankMoving(b, Banks.fullName(b) + " 앱으로 이동하고 있어요"));
+        showBankLayer(bankMoving(b, Banks.fullName(b) + " 앱으로 이동하고 있어요"), true);
         content.postDelayed(() -> {
-            if (bankLink != null) showBankLayer(bankLinkScreen(b));
+            if (bankLink != null) showBankLayer(bankLinkScreen(b), true);
         }, 900);
     }
 
     private void showBankLayer(View v) {
+        showBankLayer(v, false);
+    }
+
+    /** animate: 은행 앱으로 넘어가거나 돌아올 때처럼 화면이 바뀌는 경우 (체크 표시만 바뀔 때는 그대로 바꾼다). */
+    private void showBankLayer(View v, boolean animate) {
         hideBankLink();
         v.setClickable(true); // 아래 화면으로 터치가 새지 않게
         layer.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bankLink = v;
+        if (animate) animateIn(v, 0, 18);
     }
 
     private void hideBankLink() {
@@ -565,11 +595,12 @@ public class MainActivity extends Activity {
             st.linkedKind = acc[0];
             st.linkedNumber = acc[1];
             store.saveSettings(st);
-            showBankLayer(bankMoving(b, "연결했어요. 쉼표로 돌아갈게요"));
+            showBankLayer(bankMoving(b, "연결했어요. 쉼표로 돌아갈게요"), true);
             content.postDelayed(() -> {
                 BackendSlots.get().account = new BackendSlots.Account(b.name, acc[0], acc[1]);
                 hideBankLink();
                 refresh();
+                slideIn(1);
             }, 900);
         });
         go.setBackground(Ui.round(this, b.bg, Ui.Radius.BOX));

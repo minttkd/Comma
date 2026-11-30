@@ -107,8 +107,90 @@ final class OverlayController {
                 root = null;
                 return;
             }
+            render();
+            playIntro();
+            return;
         }
         render();
+    }
+
+    // ------------------------------------------------------------------ 처음 뜰 때: 숨숨이가 "잠깐!" → 질문 시트가 아래에서 올라온다
+
+    /** "잠깐!" 화면을 보여 주는 시간 (나타나는 시간 제외). */
+    static final int INTRO_HOLD_MS = 1100;
+    private View introView;
+    private boolean introPlaying;
+    private final Runnable introEnd = this::endIntro;
+
+    /** 숨숨이 + "잠깐!" 말풍선 (어두운 바탕 가운데). 렌더 확인용으로도 쓴다. */
+    View introCard() {
+        LinearLayout col = Ui.v(ctx);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout bubble = Ui.v(ctx);
+        bubble.setGravity(Gravity.CENTER_HORIZONTAL);
+        bubble.setBackground(Ui.round(ctx, Ui.WHITE, 22));
+        Ui.pad(bubble, ctx, 26, 14, 26, 16);
+        TextView big = Ui.text(ctx, "잠깐!", 26, Ui.TEXT, Ui.BOLD);
+        big.setGravity(Gravity.CENTER);
+        bubble.addView(big, Ui.fillW());
+        TextView line = Ui.text(ctx, "결제하기 전에 한 번만 같이 생각해 봐요", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR);
+        line.setGravity(Gravity.CENTER);
+        Ui.stack(bubble, line, 4);
+        col.addView(bubble, Ui.wrap());
+        // 말풍선 꼬리 (아래쪽 가운데)
+        View tail = new View(ctx) {
+            @Override
+            protected void onDraw(android.graphics.Canvas c) {
+                android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                pt.setColor(Ui.WHITE);
+                android.graphics.Path path = new android.graphics.Path();
+                path.moveTo(0, 0);
+                path.lineTo(getWidth(), 0);
+                path.lineTo(getWidth() / 2f, getHeight());
+                path.close();
+                c.drawPath(path, pt);
+            }
+        };
+        col.addView(tail, new LinearLayout.LayoutParams(Ui.dp(ctx, 22), Ui.dp(ctx, 12)));
+        Sumsumi face = new Sumsumi(ctx, Sumsumi.Mood.CURIOUS, false);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(Ui.dp(ctx, 132), Ui.dp(ctx, 132));
+        fl.topMargin = Ui.dp(ctx, 8);
+        col.addView(face, fl);
+        return col;
+    }
+
+    private void playIntro() {
+        if (root == null || sheet == null) return;
+        introPlaying = true;
+        sheet.setVisibility(View.INVISIBLE);
+        introView = introCard();
+        root.addView(introView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        root.setAlpha(0f);
+        root.animate().alpha(1f).setDuration(200).start();
+        introView.setScaleX(0.8f);
+        introView.setScaleY(0.8f);
+        introView.setAlpha(0f);
+        introView.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(1.6f)).start();
+        main.postDelayed(introEnd, 320 + INTRO_HOLD_MS);
+    }
+
+    private void endIntro() {
+        if (root == null || sheet == null) return;
+        View iv = introView;
+        introView = null;
+        if (iv != null) {
+            iv.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(180)
+                    .withEndAction(() -> { if (iv.getParent() == root && root != null) root.removeView(iv); }).start();
+        }
+        sheet.setVisibility(View.VISIBLE);
+        sheet.post(() -> {
+            if (sheet == null) return;
+            sheet.setTranslationY(sheet.getHeight() > 0 ? sheet.getHeight() : Ui.dp(ctx, 400));
+            sheet.animate().translationY(0f).setDuration(340)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator(2f))
+                    .withEndAction(() -> introPlaying = false).start();
+        });
     }
 
     /** 어두운 바탕(Dim) + 아래 시트(Sheet). 결제 화면 위를 덮는다. */
@@ -122,7 +204,7 @@ final class OverlayController {
                     sl.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                     setConvFlexible(false);
                     super.onMeasure(wSpec, hSpec);
-                    int cap = Math.min((int) (ctx.getResources().getDisplayMetrics().heightPixels * SHEET_MAX_RATIO), MeasureSpec.getSize(hSpec));
+                    int cap = Math.min((int) (ctx.getResources().getDisplayMetrics().heightPixels * SHEET_MAX_RATIO), MeasureSpec.getSize(hSpec) - getPaddingTop() - getPaddingBottom());
                     if (convScroll != null && sheet.getMeasuredHeight() > cap) {
                         sl.height = cap;
                         setConvFlexible(true);
@@ -144,6 +226,27 @@ final class OverlayController {
         };
         root.setBackgroundColor(Ui.DIM);
         root.setClickable(true); // 아래 결제 화면 터치 차단
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((v, wi) -> {
+                int ime = wi.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                boolean shown = wi.isVisible(android.view.WindowInsets.Type.ime());
+                if (shown && ime > 0) setKeyboardLift(ime);
+                else if (!shown && keyboardLift > 0 && ime == 0 && imeReported) setKeyboardLift(0);
+                if (ime > 0) imeReported = true;
+                return wi;
+            });
+        }
+        // 키보드 밖(어두운 곳)을 누르면 키보드를 닫고 시트를 내린다
+        root.setOnClickListener(v -> {
+            if (keyboardLift == 0) return;
+            View f = root.findFocus();
+            if (f != null) {
+                android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(f.getWindowToken(), 0);
+                f.clearFocus();
+            }
+            setKeyboardLift(0);
+        });
         sheet = Ui.bottomSheet(ctx, Ui.Pad.SHEET_TOP);
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -160,6 +263,9 @@ final class OverlayController {
     }
 
     void hide() {
+        main.removeCallbacks(introEnd);
+        introPlaying = false;
+        introView = null;
         if (root != null) {
             try {
                 wm.removeView(root);
@@ -183,17 +289,9 @@ final class OverlayController {
      */
     void showGuard(android.graphics.Rect r, Runnable onTap) {
         guardTap = onTap;
-        boolean visible = Store.get(ctx).settings().showGuard;
         if (guardView == null) {
             guardView = new View(ctx);
-            guardView.setClickable(true);
-            if (visible) {
-                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-                g.setColor(Ui.GUARD_FILL);
-                g.setStroke(Ui.dp(ctx, Ui.Size.GUARD_STROKE), Ui.GREEN);
-                g.setCornerRadius(Ui.dp(ctx, Ui.Radius.NOTE));
-                guardView.setBackground(g);
-            }
+            guardView.setClickable(true); // 보이지 않는 창: 결제 버튼 모양은 그대로 두고 터치만 받는다 (초록 테두리 없음)
             guardView.setOnClickListener(v -> {
                 if (guardTap != null) guardTap.run();
             });
@@ -298,6 +396,8 @@ final class OverlayController {
     void render() {
         if (sheet == null || session == null) return;
         Session s = session;
+        smoothChange();
+        clearKeyboardLift();
         sheet.removeAllViews();
         // 서비스 색: 시트 바탕은 연초록, 말풍선 · 입력칸은 흰색
         sheet.setBackground(Ui.corners(ctx, Ui.BRAND_LIGHT, Ui.Radius.SHEET, Ui.Radius.SHEET, 0, 0));
@@ -308,6 +408,64 @@ final class OverlayController {
         convScroll = null;
         if (s.eval.intensity == Intensity.LIGHT) renderLight(s);
         else renderDialogue(s);
+    }
+
+    /** 답을 고른 뒤 시트 내용이 바뀔 때: 툭 바뀌지 않고 시트 높이는 부드럽게, 새 내용은 서서히 나타난다. */
+    private void smoothChange() {
+        if (root == null || introPlaying || !root.isAttachedToWindow()) return;
+        android.transition.TransitionSet t = new android.transition.TransitionSet();
+        t.addTransition(new android.transition.ChangeBounds());
+        t.addTransition(new android.transition.Fade(android.transition.Fade.IN));
+        t.setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER);
+        t.setDuration(240);
+        t.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        android.transition.TransitionManager.beginDelayedTransition(root, t);
+    }
+
+    // ------------------------------------------------------------------ 키보드: 직접 입력할 때 질문과 입력칸이 키보드에 가리지 않게
+
+    private int keyboardLift = 0;
+    /** 시스템이 키보드 높이를 한 번이라도 알려 줬는지 (그렇다면 키보드가 닫힐 때도 알려 준다). */
+    private boolean imeReported = false;
+
+    /** 키보드 높이만큼 시트를 위로 올린다. 시스템이 창을 줄여 주거나(resize) 키보드 높이를 알려 주면 그 값, 모르면 화면의 40%. */
+    private void liftForKeyboard() {
+        if (root == null) return;
+        root.postDelayed(() -> {
+            if (root == null) return;
+            int h = root.getHeight();
+            int full = ctx.getResources().getDisplayMetrics().heightPixels;
+            int ime = 0;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsets wi = root.getRootWindowInsets();
+                if (wi != null) ime = wi.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+            }
+            if (ime == 0) {
+                android.graphics.Rect vis = new android.graphics.Rect();
+                root.getWindowVisibleDisplayFrame(vis);
+                int[] loc = new int[2];
+                root.getLocationOnScreen(loc);
+                int covered = loc[1] + h - vis.bottom;
+                if (covered > Ui.dp(ctx, 120)) ime = covered;
+            }
+            if (ime == 0 && h > 0 && h < full - Ui.dp(ctx, 160)) ime = -1; // 시스템이 이미 창을 줄였다 → 따로 올리지 않는다
+            if (ime == 0) ime = (int) (full * 0.40f);
+            setKeyboardLift(Math.max(0, ime));
+        }, 280);
+    }
+
+    private void setKeyboardLift(int px) {
+        if (root == null || keyboardLift == px) return;
+        keyboardLift = px;
+        smoothChange();
+        root.setPadding(0, 0, 0, px);
+    }
+
+    private void clearKeyboardLift() {
+        if (root != null && keyboardLift != 0) {
+            keyboardLift = 0;
+            root.setPadding(0, 0, 0, 0);
+        }
     }
 
     // ------------------------------------------------------------------ 채팅 모양 (서비스 색: 연초록 시트 + 쉼표 얼굴)
@@ -459,6 +617,10 @@ final class OverlayController {
                 send.setVisibility(draft.trim().isEmpty() ? View.GONE : View.VISIBLE);
             }
         });
+        in.setOnFocusChangeListener((v, has) -> {
+            if (has) liftForKeyboard();
+        });
+        in.setOnClickListener(v -> liftForKeyboard());
         in.setOnEditorActionListener((v, actionId, ev) -> {
             submit.run();
             return true;
