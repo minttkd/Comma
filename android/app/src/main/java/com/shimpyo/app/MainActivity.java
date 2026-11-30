@@ -912,19 +912,12 @@ public class MainActivity extends Activity {
         String amount = b.available >= 0 ? Money.won(b.available) + " 남음" : Money.won(-b.available) + " 초과";
         Ui.stack(texts, Ui.text(this, amount, Ui.Font.AMOUNT, b.available < 0 ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_FG : Ui.TEXT, Ui.BOLD), Ui.Space.LINE);
         Ui.inlineFill(head, texts, 0);
-        // 오른쪽: 오늘 이미 쓴 돈
-        LinearLayout spent = Ui.v(this);
-        spent.setGravity(Gravity.END);
-        spent.addView(Ui.text(this, "오늘 쓴 돈", Ui.Font.SMALL, Ui.TODAY_SUB, Ui.REGULAR));
-        Ui.stack(spent, Ui.text(this, Money.won(b.todaySpent), Ui.Font.HEADING, over ? Ui.RED : Ui.TEXT, Ui.BOLD), Ui.Space.TEXT);
-        Ui.inline(head, spent, Ui.Space.ITEM);
-        head.setGravity(Gravity.BOTTOM);
         c.addView(head, Ui.fillW());
         float ratio = b.limit == 0 ? 1f : Math.min(1f, (float) b.todaySpent / b.limit);
         // 게이지 색: 초과 → 빨강, 거의 다 씀(주의) → 노랑, 여유 → 먹색
         int barColor = over ? Ui.RED : signal == 1 ? Ui.TODAY_WARN_FG : Ui.BRAND;
         Ui.stack(c, Ui.bar(this, ratio, barColor, Ui.WHITE), Ui.Space.BLOCK);
-        Ui.stack(c, Ui.text(this, "오늘 한도 " + Money.won(b.limit),
+        Ui.stack(c, Ui.text(this, "오늘 한도 " + Money.won(b.limit) + " 중 " + Money.won(b.todaySpent) + " 사용",
                 Ui.Font.CAPTION, Ui.TODAY_SUB, Ui.REGULAR), Ui.Space.ITEM);
         return c;
     }
