@@ -258,8 +258,12 @@ public final class ClaudeClient {
             String qText = o.optString("question", "").trim();
             if (qText.isEmpty() || qText.length() > 160) return null;
             // 줄이기로 한 결심을 짚어야 하는 질문인데 AI가 빠뜨렸으면 결심이 들어간 기본 문장을 쓴다 (칩은 AI 것)
-            if (h != null && h.reduceLabel != null && fallback.text.contains(h.reduceLabel) && !qText.contains(h.reduceLabel)) {
-                qText = fallback.text;
+            // (후회 기록이 같이 들어가는 질문이면 그것도 빠지면 안 된다. 띄어쓰기는 따지지 않는다)
+            if (h != null && h.reduceLabel != null && fallback.text.contains(h.reduceLabel)) {
+                String got = qText.replace(" ", "");
+                boolean miss = !got.contains(h.reduceLabel.replace(" ", ""));
+                if (h.regretTitle != null && fallback.text.contains(h.regretTitle) && !got.contains(h.regretTitle.replace(" ", ""))) miss = true;
+                if (miss) qText = fallback.text;
             }
             // 한도 표시줄이 없으므로, 첫 질문에서 한도 초과가 빠졌으면 계산값 한 문장을 앞에 붙인다.
             if (index == 0 && e.has(Trigger.FIN_RISK) && !qText.contains("한도")) {
