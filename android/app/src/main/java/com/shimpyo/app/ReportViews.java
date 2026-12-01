@@ -269,37 +269,77 @@ final class ReportViews {
     }
 
     /**
-     * 새 급여 주기 팝업 안의 고르기: 지난달(d)에 쓴 곳을 칩으로, 여러 개 고르고 [제출하기].
-     * onSubmit에 고른 이름들을 넘긴다.
+     * 새 급여 주기 팝업 안의 고르기: 지난달(d)에 어디에 얼마를 썼는지 줄마다 보여 주고,
+     * 사용자가 보고 줄이고 싶은 곳을 눌러 고른 뒤 [제출하기]. onSubmit에 고른 이름들을 넘긴다.
      */
     static View reducePicker(Context c, Data d, java.util.function.Consumer<Set<String>> onSubmit) {
         LinearLayout box = Ui.v(c);
-        // 후보: 후회한 카테고리 → 많이 쓴 카테고리 → 야식
-        Set<String> options = new LinkedHashSet<>();
-        List<Category> regretCats = new ArrayList<>(d.regretCount.keySet());
-        Collections.sort(regretCats, (a, b) -> Long.compare(d.regretSum.get(b), d.regretSum.get(a)));
-        for (Category cat : regretCats) options.add(cat.label);
-        for (Category cat : d.ranked()) if (cat != Category.OTHER) options.add(cat.label);
-        options.add(LATE_NIGHT);
+        LinearLayout head = Ui.h(c);
+        head.addView(Ui.text(c, d.monthLabel + "에 쓴 돈", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR), Ui.weight1());
+        head.addView(Ui.text(c, "전체 " + Money.won(d.total), Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR));
+        box.addView(head, Ui.fillW());
         Set<String> chosen = new LinkedHashSet<>();
-        LinearLayout summary = Ui.v(c);
         TextView submit = Ui.button(c, "제출하기", true, null);
         submit.setEnabled(false);
         submit.setAlpha(0.4f);
-        List<TextView> chips = new ArrayList<>();
-        for (String o : options) {
-            TextView t = Ui.accentChip(c, o, false, null);
-            t.setOnClickListener(v -> {
-                if (!chosen.remove(o)) chosen.add(o);
-                Ui.setAccentChipSelected(c, t, chosen.contains(o));
-                fillSummary(c, summary, chosen, d);
+        for (Category cat : d.ranked()) {
+            if (cat == Category.OTHER) continue;
+            int regret = d.regretCount.getOrDefault(cat, 0);
+            LinearLayout row = Ui.h(c);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            Ui.pad(row, c, 12, 10, 12, 10);
+            TextView check = new TextView(c);
+            check.setGravity(android.view.Gravity.CENTER);
+            check.setTextSize(13);
+            check.setTypeface(null, android.graphics.Typeface.BOLD);
+            row.addView(check, new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)));
+            // 두 줄: [● 이름 ······ 금액] / [비율 · 후회 n건]
+            LinearLayout info = Ui.v(c);
+            LinearLayout l1 = Ui.h(c);
+            l1.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            View dotV = new View(c);
+            android.graphics.drawable.GradientDrawable cd = new android.graphics.drawable.GradientDrawable();
+            cd.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            cd.setColor(cat.color);
+            dotV.setBackground(cd);
+            l1.addView(dotV, new LinearLayout.LayoutParams(Ui.dp(c, 8), Ui.dp(c, 8)));
+            LinearLayout.LayoutParams nl = Ui.weight1();
+            nl.leftMargin = Ui.dp(c, 8);
+            l1.addView(Ui.text(c, cat.label, Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM), nl);
+            l1.addView(Ui.text(c, Money.won(d.sums.get(cat)), Ui.Font.BODY, Ui.TEXT, Ui.BOLD));
+            info.addView(l1, Ui.fillW());
+            LinearLayout l2 = Ui.h(c);
+            l2.setPadding(Ui.dp(c, 16), 0, 0, 0);
+            l2.addView(Ui.text(c, d.monthLabel + " 지출의 " + d.percent(cat) + "%", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR));
+            if (regret > 0) Ui.inline(l2, Ui.text(c, "후회 " + regret + "건", Ui.Font.CAPTION, Ui.RED, Ui.MEDIUM), Ui.Space.ITEM);
+            Ui.stack(info, l2, Ui.Space.TEXT);
+            LinearLayout.LayoutParams il = Ui.weight1();
+            il.leftMargin = Ui.dp(c, 10);
+            row.addView(info, il);
+            Runnable paint = () -> {
+                boolean on = chosen.contains(cat.label);
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setCornerRadius(Ui.dp(c, 12));
+                bg.setColor(on ? Ui.BRAND_LIGHT : Ui.WHITE);
+                bg.setStroke(Ui.dp(c, on ? 2 : 1), on ? Ui.GREEN : Ui.LINE);
+                row.setBackground(bg);
+                android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+                dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                dot.setColor(on ? Ui.GREEN : Ui.WHITE);
+                dot.setStroke(Ui.dp(c, 1.5f), on ? Ui.GREEN : Ui.LINE);
+                check.setBackground(dot);
+                check.setText(on ? "✓" : "");
+                check.setTextColor(Ui.WHITE);
+            };
+            paint.run();
+            row.setOnClickListener(v -> {
+                if (!chosen.remove(cat.label)) chosen.add(cat.label);
+                paint.run();
                 submit.setEnabled(!chosen.isEmpty());
                 submit.animate().alpha(chosen.isEmpty() ? 0.4f : 1f).setDuration(160).start();
             });
-            chips.add(t);
+            Ui.stack(box, row, Ui.Space.ITEM);
         }
-        box.addView(Ui.chipFlow(c, chips), Ui.fillW());
-        Ui.stack(box, summary, Ui.Space.BLOCK);
         submit.setOnClickListener(v -> { if (!chosen.isEmpty()) onSubmit.accept(new LinkedHashSet<>(chosen)); });
         Ui.stack(box, submit, Ui.Space.BLOCK);
         return box;
