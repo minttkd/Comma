@@ -50,15 +50,15 @@ public final class QuestionTemplates {
         return (c - 0xAC00) % 28 == 0 ? "를" : "을";
     }
 
-    /** "10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원 쓰셨어요." */
+    /** "10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 10월엔 79,000원, 이 결제까지 하면 이번 달 41,000원이에요." */
     public static String reduceSentence(History h) {
         if (h == null || h.reduceLabel == null) return "";
         if (!reduceSpentMuch(h)) return reduceDecided(h); // 아직 많이 안 썼으면 결심 한 줄만 (질문을 짧게)
         boolean late = "야식".equals(h.reduceLabel);
         String before = late ? h.reduceLastCount + "번 · " + Money.won(h.reduceLastSum) : Money.won(h.reduceLastSum);
-        String now = h.reduceThisSum == 0 ? "이번 달은 아직 쓰지 않으셨어요."
-                : "이번 달은 지금까지 " + (late ? h.reduceThisCount + "번 · " : "") + Money.won(h.reduceThisSum) + " 쓰셨어요.";
-        return reduceDecided(h) + " " + h.reduceMonth + "엔 " + before + ", " + now;
+        long with = h.reduceThisSum + h.reducePayAmount;
+        String after = late ? (h.reduceThisCount + 1) + "번 · " + Money.won(with) : Money.won(with);
+        return reduceDecided(h) + " " + h.reduceMonth + "엔 " + before + ", 이 결제까지 하면 이번 달 " + after + "이에요.";
     }
 
     /** 이번 결제까지 더하면 지난달(기준 달)의 절반 이상을 쓰게 되는지 — 그럴 때만 금액까지 말한다. */

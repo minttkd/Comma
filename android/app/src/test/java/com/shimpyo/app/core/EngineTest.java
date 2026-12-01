@@ -490,7 +490,7 @@ public class EngineTest {
         Question q = QuestionTemplates.build(e, a, 1, h);
         assertEquals("시점", q.type);
         // 이번 결제까지 47,000원 → 10월(79,000원)의 절반을 넘으니 금액까지 말한다
-        assertTrue(q.text.startsWith("10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원 쓰셨어요."));
+        assertEquals("10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 10월엔 79,000원, 이 결제까지 하면 이번 달 47,000원이에요. 주말까지 미뤄도 괜찮을까요?", q.text);
         // 아직 많이 안 썼으면(0원 + 23,000원 < 39,500원) 결심 한 줄만
         h.reduceThisSum = 0;
         assertEquals("10월 회고에서 배달 음식 지출을 줄이기로 하셨어요.", QuestionTemplates.reduceSentence(h));
