@@ -738,6 +738,11 @@ public class MainActivity extends Activity {
         // 급여일까지 남은 일수가 달라 오늘 쓸 수 있는 돈이 다르게 나온다 (수민 20일 남음, 지수 18일 남음)
         st.cycleStartOverride = today.minusDays(p == Personas.P.JISU ? 12 : 10).toEpochDay();
         st.lateResetTs = 0;
+        // 줄이기 결심은 새로 (수민은 지난달 돌아보기에서 직접 골라 제출해 볼 수 있게 비워 둔다)
+        st.reduceTargets = "";
+        st.reduceBasis = "";
+        st.reduceBasisStart = -1;
+        st.reduceMonth = "";
         store.saveSettings(st);
         store.clearRecords();
         if (p == Personas.P.JISU) {
@@ -755,6 +760,11 @@ public class MainActivity extends Activity {
             r.intensity = Intensity.MEDIUM;
             r.review = "후회돼요";
             store.addRecord(r);
+            // 지난달(후드 집업을 산 달) 돌아보기에서 '옷 · 패션'을 줄이기로 제출해 둔 상태 → 이번 달 무신사 결제 질문이 그 결심을 짚는다
+            Settings s2 = store.settings();
+            ReportViews.Data prev = ReportViews.Data.of(s2, store.records(), ReportViews.cycleAt(s2, today, -1), zone);
+            Reduce.submit(s2, java.util.Collections.singletonList("옷 · 패션"), prev);
+            store.saveSettings(s2);
         } else {
             addSync("급여일 뒤 계좌 지출", 95_000, today.minusDays(1), 12, 0, false);
             addSync("외식 · 학교 앞 식당", 8_000, today, 12, 30, false);
@@ -785,7 +795,7 @@ public class MainActivity extends Activity {
         Ui.pad(content, this, Ui.Pad.SCREEN_H, Ui.Pad.SCREEN_TOP, Ui.Pad.SCREEN_H, HOME_BOTTOM_PAD); // 홈은 아래 여백을 작게
         // 윗줄: 오른쪽에 마지막 동기화 시각 + 작은 톱니바퀴(설정). 그 아래 "오늘 쓸 수 있는 돈"
         add(homeHeader(s.lastSyncTs, now), HOME_TOP_GAP);
-        add(homeSpeech(st), 2);       // 숨숨이가 "이번 달 N번 멈춰서 ○원 아꼈어요!" (상자 없이 말하듯)
+        add(homeSpeech(st, s, recs, now), 2);       // 숨숨이가 "이번 달 N번 멈춰서 ○원 아꼈어요!" (상자 없이 말하듯)
         homeGap();
         add(todayBudgetCard(b), 0);
         if (!serviceEnabled()) {
@@ -827,25 +837,58 @@ public class MainActivity extends Activity {
         content.addView(gap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, HOME_GAP), 1f));
     }
 
-    /** 홈: "오늘 쓸 수 있는 돈" 위에서 숨숨이가 말풍선으로 한마디. 누르면 멈춘 결제 목록. */
-    private View homeSpeech(Stats st) {
+    /** 홈 말풍선을 번갈아 바꾸는 작업 (화면을 다시 그릴 때 멈춘다). */
+    private Runnable bubbleRotator;
+    /** 말풍선 한마디가 바뀌는 간격 (ms). */
+    private static final int BUBBLE_ROTATE_MS = 4000;
+
+    /**
+     * 홈: "오늘 쓸 수 있는 돈" 위에서 숨숨이가 말풍선으로 한마디.
+     * 멈춘 결제 안내와, 지난달 돌아보기에서 줄이기로 한 결제의 이번 달 진행을 번갈아 보여 준다.
+     * 누르면 멈춘 결제 안내일 때는 멈춘 결제 목록, 줄이기 안내일 때는 소비 돌아보기.
+     */
+    private View homeSpeech(Stats st, Settings s, List<Record> recs, long now) {
+        if (bubbleRotator != null) content.removeCallbacks(bubbleRotator);
+        List<String> msgs = new ArrayList<>();
+        msgs.add(st.prevented == 0 ? "아직 멈춘 결제가 없어요!"
+                : "이번 달 " + st.prevented + "번 멈춰서\n" + Money.won(st.preventedSum) + " 아꼈어요!");
+        if (Reduce.active(s, LocalDate.now(zone))) {
+            for (Reduce.Goal g : Reduce.goals(s)) msgs.add(Reduce.bubbleLine(s, g, Reduce.thisMonth(s, recs, g, now, zone)));
+        }
         LinearLayout row = Ui.h(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(new Sumsumi(this, st.prevented == 0 ? Sumsumi.Mood.NORMAL : Sumsumi.Mood.PROUD, true), Ui.square(this, HOME_SPEECH_FACE));
         row.addView(Ui.bubbleTail(this, Ui.SPEECH_BG));
-        String msg = st.prevented == 0 ? "아직 멈춘 결제가 없어요!"
-                : "이번 달 " + st.prevented + "번 멈춰서\n" + Money.won(st.preventedSum) + " 아꼈어요!";
         LinearLayout bubble = Ui.h(this);
         bubble.setGravity(Gravity.CENTER_VERTICAL);
         bubble.setBackground(Ui.round(this, Ui.SPEECH_BG, 22));
         Ui.pad(bubble, this, 16, 9, 12, 9);
-        TextView t = Ui.text(this, Ui.keepAll(msg), 15, Ui.TEXT, Ui.REGULAR);
+        TextView t = Ui.text(this, Ui.keepAll(msgs.get(0)), 15, Ui.TEXT, Ui.REGULAR);
         t.setTypeface(Ui.cuteFont(this));
         Ui.inline(bubble, t, 0);
         Ui.inline(bubble, Ui.text(this, "›", Ui.Font.HEADING, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
         // 폭은 글자와 › 만큼만 (› 가 오른쪽 끝에 떨어져 붙지 않게), 높이는 숨숨이 높이만큼 채워 위아래 빈 칸이 없다
         row.addView(bubble, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        row.setOnClickListener(v -> open(PAGE_STOPPED));
+        int[] idx = {0};
+        row.setOnClickListener(v -> {
+            if (idx[0] == 0) open(PAGE_STOPPED);
+            else { reportOffset = ReportViews.defaultOffset(s, recs, LocalDate.now(zone), zone); open(PAGE_REPORT); }
+        });
+        if (msgs.size() > 1) {
+            bubbleRotator = new Runnable() {
+                @Override
+                public void run() {
+                    if (page != PAGE_HOME || !t.isAttachedToWindow()) return;
+                    t.animate().alpha(0f).setDuration(220).withEndAction(() -> {
+                        idx[0] = (idx[0] + 1) % msgs.size();
+                        t.setText(Ui.keepAll(msgs.get(idx[0])));
+                        t.animate().alpha(1f).setDuration(260).start();
+                    }).start();
+                    content.postDelayed(this, BUBBLE_ROTATE_MS);
+                }
+            };
+            content.postDelayed(bubbleRotator, BUBBLE_ROTATE_MS);
+        }
         return row;
     }
 

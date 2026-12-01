@@ -479,4 +479,37 @@ public class EngineTest {
         assertTrue(r[1].contains("한도 안"));
         assertFalse(r[1].contains("넘어요"));
     }
+
+    @Test
+    public void reduceGoalIsMentionedInTimingAndPastQuestions() {
+        List<Record> recs = base(false);
+        PaymentAttempt a = attempt(TargetApp.BAEMIN, 23_000, "교촌 허니콤보", null, false);
+        Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(19, 0), Z, 0);
+        QuestionTemplates.History h = new QuestionTemplates.History();
+        h.reduceLabel = "배달 음식"; h.reduceMonth = "10월"; h.reduceLastSum = 79_000; h.reduceThisSum = 24_000;
+        Question q = QuestionTemplates.build(e, a, 1, h);
+        assertEquals("시점", q.type);
+        assertTrue(q.text.startsWith("10월 돌아보기에서 배달 음식을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원이에요."));
+        h.reduceThisSum = 0;
+        assertTrue(QuestionTemplates.reduceSentence(h).endsWith("이번 달은 아직 0원이에요."));
+    }
+
+    @Test
+    public void regretAndReduceAreJoinedInPastQuestion() {
+        List<Record> recs = base(false);
+        PaymentAttempt a = attempt(TargetApp.MUSINSA, 129_000, "캐시미어 코트", null, false);
+        Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(19, 0), Z, 0);
+        QuestionTemplates.History h = new QuestionTemplates.History();
+        h.regretTitle = "후드 집업";
+        h.reduceLabel = "옷 · 패션"; h.reduceMonth = "10월"; h.reduceLastSum = 79_000;
+        String t = null;
+        for (int i = 0; i < e.intensity.questions; i++) {
+            Question q = QuestionTemplates.build(e, a, i, h);
+            if ("과거 연결".equals(q.type)) t = q.text;
+        }
+        if (t != null) {
+            assertTrue(t.contains("후드 집업을 산 뒤"));
+            assertTrue(t.contains("10월 돌아보기에서 옷 · 패션을 줄이기로 하셨어요"));
+        }
+    }
 }

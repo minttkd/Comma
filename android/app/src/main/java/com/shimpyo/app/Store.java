@@ -126,6 +126,9 @@ public final class Store {
             o.put("lateCount", s.lateCount);
             o.put("lateResetTs", s.lateResetTs);
             o.put("reduceTargets", s.reduceTargets);
+            o.put("reduceBasisStart", s.reduceBasisStart);
+            o.put("reduceBasis", s.reduceBasis);
+            o.put("reduceMonth", s.reduceMonth);
             o.put("linkedBank", s.linkedBank);
             o.put("linkedKind", s.linkedKind);
             o.put("linkedNumber", s.linkedNumber);
@@ -167,6 +170,9 @@ public final class Store {
         s.lateResetTs = o.optLong("lateResetTs", d.lateResetTs);
         s.showGuard = o.optBoolean("showGuard", d.showGuard);
         s.reduceTargets = o.optString("reduceTargets", d.reduceTargets);
+        s.reduceBasisStart = o.optLong("reduceBasisStart", d.reduceBasisStart);
+        s.reduceBasis = o.optString("reduceBasis", d.reduceBasis);
+        s.reduceMonth = o.optString("reduceMonth", d.reduceMonth);
         s.linkedBank = o.optString("linkedBank", d.linkedBank);
         s.linkedKind = o.optString("linkedKind", d.linkedKind);
         s.linkedNumber = o.optString("linkedNumber", d.linkedNumber);

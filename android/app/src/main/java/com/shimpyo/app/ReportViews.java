@@ -158,7 +158,8 @@ final class ReportViews {
     static void build(Context c, LinearLayout out, Store store, Data d, ZoneId zone) {
         Ui.stack(out, categoryCard(c, d), Ui.Space.BLOCK);
         Ui.stack(out, regretCard(c, d, zone), Ui.Space.BLOCK);
-        Ui.stack(out, reduceCard(c, store, d), Ui.Space.BLOCK);
+        View rc = reduceCard(c, store, d, zone);
+        if (rc != null) Ui.stack(out, rc, Ui.Space.BLOCK);
     }
 
     /** 1) 카테고리별 지출: 원형표 + "전체" + 카테고리 줄 (점 · 이름 · 비율 · 금액). */
@@ -246,50 +247,145 @@ final class ReportViews {
         return card;
     }
 
-    /** 3) 앞으로 줄이고 싶은 결제: 여러 개 고를 수 있고, 고르면 바로 저장. 고른 것은 보고 있는 달에 쓴 돈과 함께 보여 준다. */
-    private static View reduceCard(Context c, Store store, Data d) {
+    /**
+     * 3) 앞으로 줄이고 싶은 결제 — 한 달에 한 번, 지난달을 보고 골라 제출한다.
+     * · 지난달 화면, 아직 제출 전: 칩을 여러 개 고르고 [제출하기]
+     * · 지난달 화면, 제출 후: 고른 결제와 "지난달 → 이번 달 지금까지" (다시 고를 수 없음)
+     * · 이번 달(진행 중) 화면: 결심이 있으면 진행, 없으면 "이번 달이 끝나면 고를 수 있어요"
+     * · 더 지난 달: 그달을 보고 제출한 결심이면 보여 주고, 아니면 카드 없음
+     */
+    private static View reduceCard(Context c, Store store, Data d, ZoneId zone) {
+        Settings s = store.settings();
+        LocalDate today = LocalDate.now(zone);
+        LocalDate prevStart = cycleAt(s, today, -1)[0];
+        LocalDate curStart = cycleAt(s, today, 0)[0];
+        LinearLayout holder = Ui.v(c);
+        if (d.cycle[0].equals(prevStart)) {
+            if (Reduce.submittedFor(s, prevStart)) holder.addView(submittedView(c, store, d, zone, true), Ui.fillW());
+            else holder.addView(pickView(c, store, d, zone, holder), Ui.fillW());
+            return holder;
+        }
+        if (d.cycle[0].equals(curStart)) {
+            if (Reduce.active(s, today)) { holder.addView(progressView(c, store, zone), Ui.fillW()); return holder; }
+            LinearLayout box = Ui.tintBox(c, Ui.BRAND_LIGHT, Ui.Pad.CARD, Ui.Pad.CARD);
+            box.addView(Ui.text(c, "앞으로", Ui.Font.CAPTION, Ui.GREEN, Ui.BOLD));
+            Ui.stack(box, Ui.text(c, "줄이고 싶은 결제는 이번 달이 끝나면 골라요", Ui.Font.BODY, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
+            Ui.stack(box, Ui.text(c, "한 달을 다 보고, 다음 달 동안 지킬 결제를 한 번 정해요.", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR), Ui.Space.LINE);
+            holder.addView(box, Ui.fillW());
+            return holder;
+        }
+        if (s.reduceBasisStart == d.cycle[0].toEpochDay() && !Reduce.goals(s).isEmpty()) {
+            holder.addView(submittedView(c, store, d, zone, false), Ui.fillW());
+            return holder;
+        }
+        return null;
+    }
+
+    /** 지난달을 보고 고르기: 칩을 여러 개 고른 뒤 [제출하기]. 제출하면 이 달에는 다시 고를 수 없다. */
+    private static View pickView(Context c, Store store, Data d, ZoneId zone, LinearLayout holder) {
         LinearLayout box = Ui.tintBox(c, Ui.BRAND_LIGHT, Ui.Pad.CARD, Ui.Pad.CARD);
         box.addView(Ui.text(c, "앞으로", Ui.Font.CAPTION, Ui.GREEN, Ui.BOLD));
         Ui.stack(box, Ui.text(c, "어떤 결제를 줄이고 싶어요?", Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
-        if (!d.regretted.isEmpty()) {
-            Ui.stack(box, Ui.text(c, "후회가 남은 것부터 · 여러 개 골라도 돼요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.LINE);
-        }
+        Ui.stack(box, Ui.text(c, d.monthLabel + "을 보고 한 달에 한 번 골라요" + (d.regretted.isEmpty() ? "" : " · 후회가 남은 것부터"),
+                Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.LINE);
 
-        // 후보: 후회한 카테고리 → 많이 쓴 카테고리 → 야식, 이미 고른 것도 빠지지 않게
+        // 후보: 후회한 카테고리 → 많이 쓴 카테고리 → 야식
         Set<String> options = new LinkedHashSet<>();
         List<Category> regretCats = new ArrayList<>(d.regretCount.keySet());
         Collections.sort(regretCats, (a, b) -> Long.compare(d.regretSum.get(b), d.regretSum.get(a)));
         for (Category cat : regretCats) options.add(cat.label);
         for (Category cat : d.ranked()) if (cat != Category.OTHER) options.add(cat.label);
         options.add(LATE_NIGHT);
-        Set<String> chosen = new LinkedHashSet<>(store.settings().reduceTargetList());
-        options.addAll(chosen);
+        Set<String> chosen = new LinkedHashSet<>();
 
         LinearLayout summary = Ui.v(c);
+        TextView submit = Ui.button(c, "제출하기", true, null);
+        submit.setEnabled(false);
+        submit.setAlpha(0.4f);
         List<TextView> chips = new ArrayList<>();
         for (String o : options) {
-            TextView t = Ui.accentChip(c, o, chosen.contains(o), null);
+            TextView t = Ui.accentChip(c, o, false, null);
             t.setOnClickListener(v -> {
                 if (!chosen.remove(o)) chosen.add(o);
                 Ui.setAccentChipSelected(c, t, chosen.contains(o));
-                Settings st = store.settings();
-                st.setReduceTargets(new ArrayList<>(chosen));
-                store.saveSettings(st);
                 fillSummary(c, summary, chosen, d);
+                submit.setEnabled(!chosen.isEmpty());
+                submit.animate().alpha(chosen.isEmpty() ? 0.4f : 1f).setDuration(160).start();
             });
             chips.add(t);
         }
         Ui.stack(box, Ui.chipFlow(c, chips), Ui.Space.BLOCK);
         fillSummary(c, summary, chosen, d);
         Ui.stack(box, summary, Ui.Space.BLOCK);
+        submit.setOnClickListener(v -> {
+            if (chosen.isEmpty()) return;
+            Settings st = store.settings();
+            Reduce.submit(st, chosen, d);
+            store.saveSettings(st);
+            View done = submittedView(c, store, d, zone, true);
+            holder.removeAllViews();
+            holder.addView(done, Ui.fillW());
+            done.setAlpha(0f);
+            done.setTranslationY(Ui.dp(c, 12));
+            done.animate().alpha(1f).translationY(0f).setDuration(260).start();
+        });
+        Ui.stack(box, submit, Ui.Space.BLOCK);
+        Ui.stack(box, Ui.text(c, "제출하면 이번 달 동안 이 결제를 할 때 쉼표가 결심을 다시 짚어 드려요.", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR), Ui.Space.LINE);
         return box;
+    }
+
+    /** 제출한 결심: 고른 결제마다 "기준 달 → 이번 달 지금까지". withNow=false면 기준 달 금액만. */
+    private static View submittedView(Context c, Store store, Data d, ZoneId zone, boolean withNow) {
+        Settings s = store.settings();
+        LinearLayout box = Ui.tintBox(c, Ui.BRAND_LIGHT, Ui.Pad.CARD, Ui.Pad.CARD);
+        box.addView(Ui.text(c, "앞으로", Ui.Font.CAPTION, Ui.GREEN, Ui.BOLD));
+        Ui.stack(box, Ui.text(c, "줄이기로 한 결제", Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
+        Ui.stack(box, Ui.text(c, d.monthLabel + "을 보고 골라 제출했어요", Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.LINE);
+        List<TextView> chips = new ArrayList<>();
+        for (Reduce.Goal g : Reduce.goals(s)) chips.add(Ui.accentChip(c, g.label, true, null));
+        Ui.stack(box, Ui.chipFlow(c, chips), Ui.Space.BLOCK);
+        boolean now = withNow && Reduce.active(s, LocalDate.now(zone));
+        Ui.stack(box, goalRows(c, store, zone, now, d.monthLabel), Ui.Space.BLOCK);
+        Ui.stack(box, Ui.text(c, "다음 달 돌아보기 때 다시 고를 수 있어요", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR), Ui.Space.LINE);
+        return box;
+    }
+
+    /** 이번 달(진행 중) 화면: 결심한 결제가 지난달보다 얼마나 쓰였는지. */
+    private static View progressView(Context c, Store store, ZoneId zone) {
+        Settings s = store.settings();
+        LinearLayout box = Ui.tintBox(c, Ui.BRAND_LIGHT, Ui.Pad.CARD, Ui.Pad.CARD);
+        box.addView(Ui.text(c, "이번 달", Ui.Font.CAPTION, Ui.GREEN, Ui.BOLD));
+        Ui.stack(box, Ui.text(c, "줄이기로 한 결제", Ui.Font.TITLE, Ui.TEXT, Ui.BOLD), Ui.Space.ITEM);
+        Ui.stack(box, goalRows(c, store, zone, true, s.reduceMonth), Ui.Space.BLOCK);
+        return box;
+    }
+
+    /** 흰 상자: 결심마다 "기준 달 ○원 → 이번 달 ○원" + 막대 (기준 달 금액 대비). */
+    private static View goalRows(Context c, Store store, ZoneId zone, boolean withNow, String month) {
+        Settings s = store.settings();
+        LinearLayout list = Ui.v(c);
+        list.setBackground(Ui.round(c, Ui.WHITE, Ui.Radius.INPUT));
+        Ui.pad(list, c, Ui.Pad.BOX_H, Ui.Pad.BOX_V);
+        list.addView(Ui.text(c, withNow ? month + "에 쓴 돈 → 이번 달 지금까지" : month + "에 쓴 돈", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR));
+        long nowMs = System.currentTimeMillis();
+        List<Record> recs = store.records();
+        for (Reduce.Goal g : Reduce.goals(s)) {
+            String before = g.lateNight() ? g.lastCount + "번 · " + Money.won(g.lastSum) : Money.won(g.lastSum);
+            if (!withNow) { Ui.stack(list, Ui.kv(c, g.label, before, false), Ui.Space.ITEM); continue; }
+            long[] cur = Reduce.thisMonth(s, recs, g, nowMs, zone);
+            String now = g.lateNight() ? cur[1] + "번 · " + Money.won(cur[0]) : Money.won(cur[0]);
+            Ui.stack(list, Ui.kv(c, g.label, before + " → " + now, false), Ui.Space.ITEM);
+            float ratio = g.lastSum <= 0 ? (cur[0] > 0 ? 1f : 0f) : Math.min(1f, cur[0] / (float) g.lastSum);
+            Ui.stack(list, Ui.bar(c, ratio, cur[0] > g.lastSum ? Ui.RED : Ui.GREEN, Ui.BRAND_LIGHT), Ui.Space.TEXT);
+        }
+        return list;
     }
 
     /** 고른 결제마다 "그달 N원" 한 줄 (다음 달과 비교할 기준). */
     private static void fillSummary(Context c, LinearLayout summary, Set<String> chosen, Data d) {
         summary.removeAllViews();
         if (chosen.isEmpty()) {
-            summary.addView(Ui.text(c, "고르면 " + d.monthLabel + "에 쓴 돈을 기준으로 남겨 둘게요.", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR));
+            summary.addView(Ui.text(c, "고르면 " + d.monthLabel + "에 쓴 돈을 기준으로 이번 달과 비교해요.", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR));
             return;
         }
         LinearLayout list = Ui.v(c);

@@ -491,6 +491,7 @@ final class OverlayController {
         String head = QuestionTemplates.lightHeadline(s.eval, s.attempt).replace("결제하면 ", "").trim();
         if (head.endsWith(".")) head = head.substring(0, head.length() - 1);
         addTopRow(Ui.heading(ctx, Ui.keepAll(head)), s);
+        if (s.reduceNote != null) add(Ui.text(ctx, Ui.keepAll(s.reduceNote), Ui.Font.SMALL, Ui.GREEN, Ui.MEDIUM), Ui.Space.LINE);
         add(Ui.body(ctx, baemin ? "지금 시키려는 이유가 뭐예요?" : "지금 사려는 이유가 뭐예요?"), Ui.Space.STACK);
         List<TextView> chips = new ArrayList<>();
         List<String> reasons = s.lightChips != null ? s.lightChips : QuestionTemplates.lightChips(s.eval, s.attempt);

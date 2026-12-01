@@ -42,6 +42,12 @@ public class Settings {
     // ---- AI
     /** 리포트 "앞으로 줄이고 싶은 결제"에서 고른 것들 (카테고리 이름 · 야식), '|'로 이어 저장. */
     public String reduceTargets = "";
+    /** 줄이기 결심의 기준 달(급여 주기) 시작일 epochDay. 제출 전이면 -1. 한 달에 한 번 제출한다. */
+    public long reduceBasisStart = -1;
+    /** 결심마다 기준 달에 쓴 돈 "이름:금액:횟수|…". */
+    public String reduceBasis = "";
+    /** 기준 달 이름 ("10월"). */
+    public String reduceMonth = "";
 
     public java.util.List<String> reduceTargetList() {
         java.util.List<String> l = new java.util.ArrayList<>();

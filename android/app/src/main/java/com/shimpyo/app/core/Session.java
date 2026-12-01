@@ -48,6 +48,8 @@ public class Session {
     public long stoppedAt;
     /** 가벼움 이유 칩. AI가 상황에 맞춰 만든 것이며, null이면 기본 칩을 쓴다. */
     public List<String> lightChips;
+    /** 가벼움: 지난달 돌아보기에서 줄이기로 한 결제에 해당하면 그 결심 한 줄 (없으면 null). */
+    public String reduceNote;
     /** 결정 단계: 사용자 답을 정리한 한 줄 · 추천 방향 한 줄 (AI 또는 기본 문장). null이면 아직 없음. */
     public String summaryText, adviceText;
     /** 정리 문장을 만드는 중. */

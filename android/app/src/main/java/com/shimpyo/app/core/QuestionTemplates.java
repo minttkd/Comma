@@ -26,6 +26,31 @@ public final class QuestionTemplates {
         public int sameAppCount;
         /** '습관처럼 시켰어요'를 고른 적이 있는지. */
         public boolean habitChosen;
+        /** 지난달 돌아보기에서 줄이기로 한 결제 중 이번 결제에 해당하는 것 (없으면 null). */
+        public String reduceLabel;
+        /** 그 결심의 기준 달 이름 ("10월"). */
+        public String reduceMonth;
+        public long reduceLastSum, reduceThisSum;
+        public int reduceLastCount, reduceThisCount;
+    }
+
+    /** 받침이 있으면 "을", 없으면 "를". */
+    static String eulReul(String word) {
+        if (word == null || word.isEmpty()) return "을(를)";
+        char c = word.charAt(word.length() - 1);
+        if (c < 0xAC00 || c > 0xD7A3) return "을(를)";
+        return (c - 0xAC00) % 28 == 0 ? "를" : "을";
+    }
+
+    /** "10월 돌아보기에서 배달 음식을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원이에요." */
+    public static String reduceSentence(History h) {
+        if (h == null || h.reduceLabel == null) return "";
+        boolean late = "야식".equals(h.reduceLabel);
+        String before = late ? h.reduceLastCount + "번 · " + Money.won(h.reduceLastSum) : Money.won(h.reduceLastSum);
+        String now = h.reduceThisSum == 0 ? "이번 달은 아직 0원이에요."
+                : "이번 달은 지금까지 " + (late ? h.reduceThisCount + "번 · " : "") + Money.won(h.reduceThisSum) + "이에요.";
+        return h.reduceMonth + " 돌아보기에서 " + h.reduceLabel + eulReul(h.reduceLabel) + " 줄이기로 하셨어요. "
+                + h.reduceMonth + "엔 " + before + ", " + now;
     }
 
     // ------------------------------------------------------------ 가벼움
@@ -153,6 +178,7 @@ public final class QuestionTemplates {
             }
             case "시점": {
                 String head = e.has(Trigger.FIN_RISK) ? "" : "오늘 안 사면 어떤 일이 생겨요? ";
+                if (h != null && h.reduceLabel != null) head = reduceSentence(h) + " "; // 지난달 결심을 먼저 짚는다
                 q = new Question(type, head + (baemin ? "주말까지 미뤄도 괜찮을까요?" : "다음에 사도 괜찮을까요?"),
                         new Chip(baemin ? "주말도 괜찮아요" : "다음에 살게요", Decision.STOP),
                         new Chip(baemin ? "오늘 먹을래요" : "지금 필요해요", Decision.BUY),
@@ -160,7 +186,8 @@ public final class QuestionTemplates {
                 break;
             }
             case "패턴": {
-                q = new Question(type, "이번 주 " + ordinal(e.lateCountNow) + " 야식이에요. 주말로 미뤄볼까요?",
+                String lead = h != null && h.reduceLabel != null ? reduceSentence(h) : "이번 주 " + ordinal(e.lateCountNow) + " 야식이에요.";
+                q = new Question(type, lead + " 주말로 미뤄볼까요?",
                         new Chip("주말로 미룰게요", Decision.STOP),
                         new Chip("오늘 먹을래요", Decision.BUY),
                         new Chip("잘 모르겠어요"));
@@ -168,8 +195,13 @@ public final class QuestionTemplates {
             }
             case "과거 연결": {
                 String text;
-                if (h != null && h.regretTitle != null)
-                    text = "지난번 " + a.app.label + "에서 " + h.regretTitle + "을(를) 산 뒤 '후회돼요'라고 답했어요. 이번엔 뭐가 다를까요?";
+                if (h != null && h.regretTitle != null && h.reduceLabel != null)
+                    text = "지난번 " + a.app.label + "에서 " + h.regretTitle + eulReul(h.regretTitle) + " 산 뒤 '후회돼요'라고 답했고, "
+                            + h.reduceMonth + " 돌아보기에서 " + h.reduceLabel + eulReul(h.reduceLabel) + " 줄이기로 하셨어요. 이번엔 뭐가 다를까요?";
+                else if (h != null && h.regretTitle != null)
+                    text = "지난번 " + a.app.label + "에서 " + h.regretTitle + eulReul(h.regretTitle) + " 산 뒤 '후회돼요'라고 답했어요. 이번엔 뭐가 다를까요?";
+                else if (h != null && h.reduceLabel != null)
+                    text = reduceSentence(h) + " 이번엔 뭐가 다를까요?";
                 else if (e.has(Trigger.LATE_NIGHT) && h != null && h.habitChosen)
                     text = "지난번 야식 때 '습관처럼 시켰어요'를 골랐어요. 오늘은 뭐가 달라요?";
                 else if (h != null && h.sameAppCount >= 2)

@@ -388,6 +388,10 @@ public class GuardService extends AccessibilityService implements OverlayControl
             s.lightChips = ClaudeClient.lightChips(st, s, history(s));
             if (s.lightChips == null && st.hasApiKey()) store.log("AI 칩 실패/지연 → 기본 칩 (" + ClaudeClient.lastError + ")");
         }
+        if (e.intensity.questions <= 1) {
+            QuestionTemplates.History rh = history(s);
+            s.reduceNote = rh.reduceLabel == null ? null : QuestionTemplates.reduceSentence(rh);
+        }
         main.post(() -> {
             if (session != s) return;
             s.state = Session.State.ACTIVE;
@@ -416,6 +420,12 @@ public class GuardService extends AccessibilityService implements OverlayControl
             if (r.outcome.spend && r.ts > cycleFrom) h.sameAppCount++;
             if ("습관처럼 시켰어요".equals(r.chip)) h.habitChosen = true;
         }
+        // 지난달 돌아보기에서 줄이기로 한 결제에 해당하면 그 결심과 금액을 함께 넘긴다
+        Settings st = store.settings();
+        long now = System.currentTimeMillis();
+        boolean late = s.eval != null && s.eval.lateHour;
+        Reduce.Goal g = Reduce.matchFor(st, s.attempt.app, s.attempt.isFood, late, java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate());
+        if (g != null) Reduce.fill(h, st, g, Reduce.thisMonth(st, recs, g, now, zone));
         return h;
     }
 
