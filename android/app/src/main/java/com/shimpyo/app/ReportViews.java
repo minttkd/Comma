@@ -276,6 +276,22 @@ final class ReportViews {
     /** 줄일 결제로 고를 수 있는 곳: 쉼표가 결제 직전에 감지하는 앱(배민 · 무신사 · 쿠팡)의 카테고리. */
     static final java.util.EnumSet<Category> PICKABLE = java.util.EnumSet.of(Category.DELIVERY, Category.FASHION, Category.GROCERY, Category.LIVING);
 
+    /** 색을 흰색 쪽으로 t만큼 옅게. */
+    static int tint(int color, float t) {
+        int r = android.graphics.Color.red(color), g = android.graphics.Color.green(color), b = android.graphics.Color.blue(color);
+        return android.graphics.Color.rgb((int) (r + (255 - r) * t), (int) (g + (255 - g) * t), (int) (b + (255 - b) * t));
+    }
+
+    static int categoryPicture(Category cat) {
+        switch (cat) {
+            case DELIVERY: return Ui.CategoryDrawable.DELIVERY;
+            case FASHION: return Ui.CategoryDrawable.FASHION;
+            case GROCERY: return Ui.CategoryDrawable.GROCERY;
+            case LIVING: return Ui.CategoryDrawable.LIVING;
+            default: return Ui.CategoryDrawable.DINING;
+        }
+    }
+
     static View reducePicker(Context c, Data d, java.util.function.Consumer<Set<String>> onSubmit) {
         LinearLayout box = Ui.v(c);
         LinearLayout head = Ui.h(c);
@@ -301,22 +317,18 @@ final class ReportViews {
             check.setTypeface(null, android.graphics.Typeface.BOLD);
             row.addView(check, new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)));
             // 두 줄: [● 이름 ······ 금액] / [비율 · 후회 n건]
+            // 카테고리 그림 (색 점 대신): 옅은 카테고리 색 바탕 위 작은 그림
+            View pic = Ui.iconBadge(c, new Ui.CategoryDrawable(categoryPicture(cat)), tint(cat.color, 0.86f), 34);
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(Ui.dp(c, 34), Ui.dp(c, 34));
+            pl.leftMargin = Ui.dp(c, 10);
+            row.addView(pic, pl);
             LinearLayout info = Ui.v(c);
             LinearLayout l1 = Ui.h(c);
             l1.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            View dotV = new View(c);
-            android.graphics.drawable.GradientDrawable cd = new android.graphics.drawable.GradientDrawable();
-            cd.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            cd.setColor(cat.color);
-            dotV.setBackground(cd);
-            l1.addView(dotV, new LinearLayout.LayoutParams(Ui.dp(c, 8), Ui.dp(c, 8)));
-            LinearLayout.LayoutParams nl = Ui.weight1();
-            nl.leftMargin = Ui.dp(c, 8);
-            l1.addView(Ui.text(c, cat.label, Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM), nl);
+            l1.addView(Ui.text(c, cat.label, Ui.Font.BODY, Ui.TEXT, Ui.MEDIUM), Ui.weight1());
             l1.addView(Ui.text(c, Money.won(d.sums.get(cat)), Ui.Font.BODY, Ui.TEXT, Ui.BOLD));
             info.addView(l1, Ui.fillW());
             LinearLayout l2 = Ui.h(c);
-            l2.setPadding(Ui.dp(c, 16), 0, 0, 0);
             l2.addView(Ui.text(c, d.monthLabel + " 지출의 " + d.percent(cat) + "%", Ui.Font.CAPTION, Ui.MUTED, Ui.REGULAR));
             if (regret > 0) Ui.inline(l2, Ui.text(c, "후회 " + regret + "건", Ui.Font.CAPTION, Ui.RED, Ui.MEDIUM), Ui.Space.ITEM);
             Ui.stack(info, l2, Ui.Space.TEXT);

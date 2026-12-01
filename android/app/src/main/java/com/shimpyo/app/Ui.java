@@ -643,6 +643,122 @@ final class Ui {
         return v;
     }
 
+    /** 카테고리 그림 (줄일 결제 팝업): 배달 음식 닭다리 · 패션 티셔츠 · 식료품 당근 · 생활용품 택배 상자 · 외식 포크. */
+    static final class CategoryDrawable extends Drawable {
+        static final int DELIVERY = 0, FASHION = 1, GROCERY = 2, LIVING = 3, DINING = 4;
+        private final int kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        CategoryDrawable(int kind) { this.kind = kind; }
+
+        @Override
+        public void draw(Canvas cv) {
+            RectF b = new RectF(getBounds());
+            float w = b.width(), h = b.height(), x = b.left, y = b.top;
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            switch (kind) {
+                case DELIVERY: { // 닭다리: 뼈 + 살
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(0.13f * w);
+                    paint.setColor(Color.parseColor("#EBD6B2"));
+                    cv.drawLine(x + 0.50f * w, y + 0.50f * h, x + 0.78f * w, y + 0.22f * h, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    cv.drawCircle(x + 0.76f * w, y + 0.14f * h, 0.085f * w, paint);
+                    cv.drawCircle(x + 0.86f * w, y + 0.24f * h, 0.085f * w, paint);
+                    paint.setColor(Color.parseColor("#C7843E"));
+                    cv.save();
+                    cv.rotate(-45f, x + 0.40f * w, y + 0.60f * h);
+                    cv.drawOval(new RectF(x + 0.04f * w, y + 0.38f * h, x + 0.72f * w, y + 0.82f * h), paint);
+                    cv.restore();
+                    paint.setColor(Color.parseColor("#E0A35E")); // 윗면 빛
+                    cv.save();
+                    cv.rotate(-45f, x + 0.40f * w, y + 0.60f * h);
+                    cv.drawOval(new RectF(x + 0.14f * w, y + 0.44f * h, x + 0.50f * w, y + 0.57f * h), paint);
+                    cv.restore();
+                    break;
+                }
+                case FASHION: { // 티셔츠
+                    Path t = new Path();
+                    t.moveTo(x + 0.36f * w, y + 0.14f * h);
+                    t.quadTo(x + 0.50f * w, y + 0.28f * h, x + 0.64f * w, y + 0.14f * h);
+                    t.lineTo(x + 0.92f * w, y + 0.30f * h);
+                    t.lineTo(x + 0.82f * w, y + 0.48f * h);
+                    t.lineTo(x + 0.74f * w, y + 0.43f * h);
+                    t.lineTo(x + 0.74f * w, y + 0.90f * h);
+                    t.lineTo(x + 0.26f * w, y + 0.90f * h);
+                    t.lineTo(x + 0.26f * w, y + 0.43f * h);
+                    t.lineTo(x + 0.18f * w, y + 0.48f * h);
+                    t.lineTo(x + 0.08f * w, y + 0.30f * h);
+                    t.close();
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.parseColor("#3D8BD9"));
+                    cv.drawPath(t, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(0.05f * w);
+                    paint.setColor(Color.parseColor("#2C6DB0")); // 목 둘레
+                    Path neck = new Path();
+                    neck.moveTo(x + 0.38f * w, y + 0.16f * h);
+                    neck.quadTo(x + 0.50f * w, y + 0.27f * h, x + 0.62f * w, y + 0.16f * h);
+                    cv.drawPath(neck, paint);
+                    break;
+                }
+                case GROCERY: { // 당근
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(0.07f * w);
+                    paint.setColor(Color.parseColor("#4E9A57"));
+                    cv.drawLine(x + 0.66f * w, y + 0.32f * h, x + 0.70f * w, y + 0.08f * h, paint);
+                    cv.drawLine(x + 0.70f * w, y + 0.34f * h, x + 0.90f * w, y + 0.18f * h, paint);
+                    cv.drawLine(x + 0.62f * w, y + 0.30f * h, x + 0.50f * w, y + 0.12f * h, paint);
+                    Path c = new Path();
+                    c.moveTo(x + 0.50f * w, y + 0.30f * h);
+                    c.quadTo(x + 0.84f * w, y + 0.26f * h, x + 0.78f * w, y + 0.52f * h);
+                    c.lineTo(x + 0.26f * w, y + 0.92f * h);
+                    c.quadTo(x + 0.14f * w, y + 0.90f * h, x + 0.18f * w, y + 0.80f * h);
+                    c.close();
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.parseColor("#F08A2C"));
+                    cv.drawPath(c, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(0.04f * w);
+                    paint.setColor(Color.parseColor("#C96A15")); // 결
+                    cv.drawLine(x + 0.52f * w, y + 0.50f * h, x + 0.60f * w, y + 0.56f * h, paint);
+                    cv.drawLine(x + 0.38f * w, y + 0.66f * h, x + 0.46f * w, y + 0.72f * h, paint);
+                    break;
+                }
+                case LIVING: { // 택배 상자
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.parseColor("#D9A86C"));
+                    cv.drawRoundRect(new RectF(x + 0.12f * w, y + 0.24f * h, x + 0.88f * w, y + 0.88f * h), 0.06f * w, 0.06f * w, paint);
+                    paint.setColor(Color.parseColor("#C48F52")); // 뚜껑 접힌 선
+                    cv.drawRect(x + 0.12f * w, y + 0.36f * h, x + 0.88f * w, y + 0.42f * h, paint);
+                    paint.setColor(Color.parseColor("#F3E2BE")); // 테이프
+                    cv.drawRect(x + 0.43f * w, y + 0.24f * h, x + 0.57f * w, y + 0.88f * h, paint);
+                    break;
+                }
+                default: { // 포크
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setColor(Color.parseColor("#8C7BD6"));
+                    paint.setStrokeWidth(0.08f * w);
+                    cv.drawLine(x + 0.50f * w, y + 0.44f * h, x + 0.50f * w, y + 0.90f * h, paint);
+                    paint.setStrokeWidth(0.06f * w);
+                    Path f = new Path();
+                    f.moveTo(x + 0.34f * w, y + 0.10f * h);
+                    f.lineTo(x + 0.34f * w, y + 0.32f * h);
+                    f.quadTo(x + 0.34f * w, y + 0.46f * h, x + 0.50f * w, y + 0.46f * h);
+                    f.quadTo(x + 0.66f * w, y + 0.46f * h, x + 0.66f * w, y + 0.32f * h);
+                    f.lineTo(x + 0.66f * w, y + 0.10f * h);
+                    cv.drawPath(f, paint);
+                    cv.drawLine(x + 0.50f * w, y + 0.10f * h, x + 0.50f * w, y + 0.40f * h, paint);
+                }
+            }
+        }
+
+        @Override public void setAlpha(int a) {}
+        @Override public void setColorFilter(ColorFilter f) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     /** 돈주머니 그림 (남은 여윳돈 카드). */
     static final class MoneyBagDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
