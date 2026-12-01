@@ -221,7 +221,7 @@ public class EngineTest {
         assertEquals(Intensity.MEDIUM, e.intensity);
         Question q1 = QuestionTemplates.build(e, a, 0, new QuestionTemplates.History());
         Question q2 = QuestionTemplates.build(e, a, 1, new QuestionTemplates.History());
-        assertTrue(q1.text.startsWith("이 결제면 오늘 한도를 " + Money.won(e.overLimit) + " 넘어요."));
+        assertTrue(q1.text.startsWith("오늘 한도를 " + Money.won(e.overLimit) + " 넘어요."));
         assertEquals("패턴", q2.type);
         assertTrue(q2.text.contains("네 번째 야식"));
     }
@@ -504,15 +504,15 @@ public class EngineTest {
         Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(19, 0), Z, 0);
         QuestionTemplates.History h = new QuestionTemplates.History();
         h.regretTitle = "후드 집업";
-        h.reduceLabel = "옷 · 패션"; h.reduceMonth = "10월"; h.reduceLastSum = 79_000;
+        h.reduceLabel = "패션"; h.reduceMonth = "10월"; h.reduceLastSum = 79_000;
         String t = null;
         for (int i = 0; i < e.intensity.questions; i++) {
             Question q = QuestionTemplates.build(e, a, i, h);
             if ("과거 연결".equals(q.type)) t = q.text;
         }
         if (t != null) {
-            assertTrue(t.startsWith("지난번 산 후드 집업은 '후회돼요'라고 하셨고,"));
-            assertTrue(t.contains("10월 회고에서 옷 · 패션 지출을 줄이기로 하셨어요"));
+            assertEquals("지난번 후드 집업은 후회하셨고, 10월 회고에서 패션 지출을 줄이기로 하셨어요. 이번엔 뭐가 다를까요?", t);
+            assertTrue(t.contains("10월 회고에서 패션 지출을 줄이기로 하셨어요"));
         }
     }
 

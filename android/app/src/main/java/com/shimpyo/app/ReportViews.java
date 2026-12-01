@@ -38,7 +38,7 @@ final class ReportViews {
      */
     enum Category {
         DELIVERY("배달 음식", "#1F8A5E"),
-        FASHION("옷 · 패션", "#3D8BD9"),
+        FASHION("패션", "#3D8BD9"),
         LIVING("생활용품", "#E3A12F"),
         GROCERY("식료품", "#D9577A"),
         DINING("외식", "#8C7BD6"),
@@ -62,6 +62,7 @@ final class ReportViews {
 
         static Category byLabel(String l) {
             for (Category c : values()) if (c.label.equals(l)) return c;
+            if ("옷 · 패션".equals(l)) return FASHION; // 예전 이름으로 저장된 결심
             return null;
         }
     }

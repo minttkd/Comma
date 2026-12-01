@@ -763,10 +763,10 @@ public class MainActivity extends Activity {
             r.intensity = Intensity.MEDIUM;
             r.review = "후회돼요";
             store.addRecord(r);
-            // 지난달(후드 집업을 산 달) 돌아보기에서 '옷 · 패션'을 줄이기로 제출해 둔 상태 → 이번 달 무신사 결제 질문이 그 결심을 짚는다
+            // 지난달(후드 집업을 산 달) 돌아보기에서 '패션'을 줄이기로 제출해 둔 상태 → 이번 달 무신사 결제 질문이 그 결심을 짚는다
             Settings s2 = store.settings();
             ReportViews.Data prev = ReportViews.Data.of(s2, store.records(), ReportViews.cycleAt(s2, today, -1), zone);
-            Reduce.submit(s2, java.util.Collections.singletonList("옷 · 패션"), prev);
+            Reduce.submit(s2, java.util.Collections.singletonList(ReportViews.Category.FASHION.label), prev);
             store.saveSettings(s2);
         } else {
             addSync("급여일 뒤 계좌 지출", 77_000, today.minusDays(1), 12, 0, false);
@@ -1071,7 +1071,7 @@ public class MainActivity extends Activity {
         if (ranked.isEmpty()) return Sumsumi.Prop.NONE;
         switch (ranked.get(0)) {
             case DELIVERY: return Sumsumi.Prop.DRUMSTICK;   // 배달 음식: 닭다리
-            case FASHION: return Sumsumi.Prop.SUNGLASSES;   // 옷 · 패션: 선글라스
+            case FASHION: return Sumsumi.Prop.SUNGLASSES;   // 패션: 선글라스
             case LIVING: return Sumsumi.Prop.BOX;           // 생활용품: 택배 상자
             case GROCERY: return Sumsumi.Prop.CARROT;       // 식료품: 당근
             case DINING: return Sumsumi.Prop.FORK;          // 외식: 포크

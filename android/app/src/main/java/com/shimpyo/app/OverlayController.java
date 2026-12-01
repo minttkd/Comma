@@ -657,7 +657,7 @@ final class OverlayController {
         if (!required) return box;
         LinearLayout col = Ui.v(ctx);
         col.addView(box, Ui.fillW());
-        TextView help = Ui.text(ctx, "이 질문은 직접 입력해야 해요. 보내면 바로 다음으로 넘어가요", Ui.Font.CAPTION, Ui.BRAND, Ui.REGULAR);
+        TextView help = Ui.text(ctx, "직접 입력해야 다음으로 넘어가요", Ui.Font.CAPTION, Ui.BRAND, Ui.REGULAR);
         Ui.stack(col, help, Ui.Space.TIGHT);
         return col;
     }

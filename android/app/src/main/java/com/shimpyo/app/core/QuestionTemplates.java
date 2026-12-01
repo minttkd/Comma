@@ -159,10 +159,10 @@ public final class QuestionTemplates {
         return "미래의 나";
     }
 
-    /** 첫 질문 앞에 붙이는 "이 결제면 오늘 한도를 17,000원 넘어요. " (재정 위험일 때만). */
+    /** 첫 질문 앞에 붙이는 "오늘 한도를 17,000원 넘어요. " (재정 위험일 때만). */
     public static String limitPrefix(Evaluation e) {
         if (!e.has(Trigger.FIN_RISK)) return "";
-        return "이 결제면 오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. ";
+        return "오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. ";
     }
 
     public static Question build(Evaluation e, PaymentAttempt a, int index, History h) {
@@ -178,26 +178,26 @@ public final class QuestionTemplates {
                 String prefix = limitPrefix(e);
                 if (baemin) {
                     if (e.intensity == Intensity.STRONG && e.has(Trigger.HIGH_AMOUNT)) {
-                        q = new Question(type, prefix + Money.won(a.amount) + "짜리 주문이에요. 오늘 특별한 날이에요?",
+                        q = new Question(type, prefix + "오늘 특별한 날이에요?",
                                 new Chip("특별한 날이에요"), new Chip("그냥 먹고 싶어요"), new Chip("잘 모르겠어요"));
                     } else {
-                        q = new Question(type, prefix + "지금 끼니 대신인 거예요, 그냥 당기는 거예요?",
+                        q = new Question(type, prefix + "끼니 대신이에요, 그냥 당기는 거예요?",
                                 new Chip("끼니 대신이에요"), new Chip("그냥 당겨요"), new Chip("잘 모르겠어요"));
                     }
                 } else if (a.judgment == Judgment.NEED) {
-                    q = new Question(type, prefix + "지금 쓰던 건 어떤 상태예요?",
+                    q = new Question(type, prefix + "쓰던 건 어떤 상태예요?",
                             new Chip("다 떨어졌어요"), new Chip("아직 조금 있어요"), new Chip("잘 모르겠어요"));
                 } else if (a.app == TargetApp.MUSINSA) {
-                    q = new Question(type, prefix + "가진 게 없어서예요, 마음에 들어서예요?",
-                            new Chip("없어서요"), new Chip("마음에 들어서요"), new Chip("둘 다예요"));
+                    q = new Question(type, prefix + "현재 없는 종류의 옷이에요, 마음에 들어서예요?",
+                            new Chip("없는 종류예요"), new Chip("마음에 들어서요"), new Chip("둘 다예요"));
                 } else {
-                    q = new Question(type, prefix + "지금 이게 필요한 거예요, 갖고 싶은 거예요?",
+                    q = new Question(type, prefix + "필요한 거예요, 갖고 싶은 거예요?",
                             new Chip("필요해요"), new Chip("갖고 싶어요"), new Chip("둘 다예요"));
                 }
                 break;
             }
             case "시점": {
-                String head = e.has(Trigger.FIN_RISK) ? "" : "오늘 안 사면 어떤 일이 생겨요? ";
+                String head = ""; // 짧게: 결심이 있을 때만 앞에 한 줄
                 if (h != null && h.reduceLabel != null) head = reduceSentence(h) + " "; // 지난달 결심을 먼저 짚는다
                 q = new Question(type, head + (baemin ? "주말까지 미뤄도 괜찮을까요?" : "다음에 사도 괜찮을까요?"),
                         new Chip(baemin ? "주말도 괜찮아요" : "다음에 살게요", Decision.STOP),
@@ -216,10 +216,10 @@ public final class QuestionTemplates {
             case "과거 연결": {
                 String text;
                 if (h != null && h.regretTitle != null && h.reduceLabel != null)
-                    text = "지난번 산 " + h.regretTitle + eunNeun(h.regretTitle) + " '후회돼요'라고 하셨고, "
+                    text = "지난번 " + h.regretTitle + eunNeun(h.regretTitle) + " 후회하셨고, "
                             + h.reduceMonth + " 회고에서 " + h.reduceLabel + " 지출을 줄이기로 하셨어요. 이번엔 뭐가 다를까요?";
                 else if (h != null && h.regretTitle != null)
-                    text = "지난번 산 " + h.regretTitle + eunNeun(h.regretTitle) + " '후회돼요'라고 하셨어요. 이번엔 뭐가 다를까요?";
+                    text = "지난번 " + h.regretTitle + eunNeun(h.regretTitle) + " 후회하셨어요. 이번엔 뭐가 다를까요?";
                 else if (h != null && h.reduceLabel != null)
                     text = reduceSentence(h) + " 이번엔 뭐가 다를까요?";
                 else if (e.has(Trigger.LATE_NIGHT) && h != null && h.habitChosen)
@@ -236,8 +236,8 @@ public final class QuestionTemplates {
             }
             default: { // 미래의 나
                 String text = e.remainingAfter > 0
-                        ? "결제하면 급여일까지 하루 약 " + Money.won(e.dailyAfter) + "으로 지내야 해요. 그래도 지금 " + verb(a) + "?"
-                        : "결제하면 이번 달 여윳돈이 " + Money.won(e.remainingAfter) + "이 돼요. 그래도 지금 " + verb(a) + "?";
+                        ? "결제하면 급여일까지 하루 약 " + Money.won(e.dailyAfter) + "이에요. 그래도 " + verb(a) + "?"
+                        : "결제하면 이번 달 여윳돈이 " + Money.won(e.remainingAfter) + "이 돼요. 그래도 " + verb(a) + "?";
                 q = new Question("미래의 나", text,
                         new Chip("다음으로 미룰게요", Decision.STOP),
                         new Chip(baemin ? "그래도 시킬래요" : "그래도 살래요", Decision.BUY),
@@ -313,6 +313,7 @@ public final class QuestionTemplates {
             case "다 떨어졌어요": return new String[]{"쓰던 게 다 떨어졌고", "쓰던 게 다 떨어졌다고 하셨어요"};
             case "아직 조금 있어요": return new String[]{"쓰던 게 아직 남았고", "쓰던 게 아직 남았다고 하셨어요"};
             case "없어서요": return new String[]{"없어서 사려는 거고", "없어서 사려는 거라고 하셨어요"};
+            case "없는 종류예요": return new String[]{"없는 종류라서 사려는 거고", "없는 종류라서 사려는 거라고 하셨어요"};
             case "마음에 들어서요": return new String[]{"필요보다 마음에 들어서고", "필요보다 마음에 들어서라고 하셨어요"};
             case "둘 다예요": return new String[]{"필요하고 마음에도 들고", "필요하고 마음에도 든다고 하셨어요"};
             case "필요해요": return new String[]{"필요해서고", "필요하다고 하셨어요"};
