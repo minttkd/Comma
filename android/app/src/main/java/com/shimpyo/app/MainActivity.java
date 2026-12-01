@@ -769,8 +769,19 @@ public class MainActivity extends Activity {
             Reduce.submit(s2, java.util.Collections.singletonList("옷 · 패션"), prev);
             store.saveSettings(s2);
         } else {
-            addSync("급여일 뒤 계좌 지출", 95_000, today.minusDays(1), 12, 0, false);
+            addSync("급여일 뒤 계좌 지출", 77_000, today.minusDays(1), 12, 0, false);
             addSync("외식 · 학교 앞 식당", 8_000, today, 12, 30, false);
+            // 이번 달에 이미 시킨 배달 한 번 (한도 안이라 바로 결제). 치킨까지 더하면 10월 배달 음식(79,000원)의 절반을 넘어
+            // 결제 직전 질문이 "10월엔 79,000원, 이번 달은 지금까지 18,000원 쓰셨어요"까지 말한다. 위 계좌 지출을 그만큼 줄여 오늘 한도는 그대로.
+            Record d = new Record();
+            d.ts = today.minusDays(5).atTime(21, 30).atZone(zone).toInstant().toEpochMilli();
+            d.app = TargetApp.BAEMIN;
+            d.title = "엽기떡볶이 세트";
+            d.amount = 18_000;
+            d.discretionary = 18_000;
+            d.isFood = true;
+            d.outcome = Outcome.PASS;
+            store.addRecord(d);
             addSync("마트 장보기", 32_000, today.minusDays(4), 18, 30, true);
             addSync("쿠팡 식료품", 18_000, today.minusDays(8), 22, 5, true);
             addSampleMonth();
