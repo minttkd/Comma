@@ -1132,7 +1132,9 @@ public class MainActivity extends Activity {
         LocalDate cur = ReportViews.cycleAt(s, today, 0)[0];
         if (Reduce.submittedFor(s, prev[0]) || s.reduceAskedStart == cur.toEpochDay()) return false;
         ReportViews.Data d = ReportViews.Data.of(s, recs, prev, zone);
-        if (d.total <= 0) return false;
+        boolean any = false;
+        for (ReportViews.Category c : ReportViews.PICKABLE) if (d.sums.getOrDefault(c, 0L) > 0) any = true;
+        if (!any) return false; // 고를 수 있는 지출이 없으면 묻지 않는다
         showReducePopup(d, cur);
         return true;
     }

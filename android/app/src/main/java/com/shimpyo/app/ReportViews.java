@@ -272,6 +272,9 @@ final class ReportViews {
      * 새 급여 주기 팝업 안의 고르기: 지난달(d)에 어디에 얼마를 썼는지 줄마다 보여 주고,
      * 사용자가 보고 줄이고 싶은 곳을 눌러 고른 뒤 [제출하기]. onSubmit에 고른 이름들을 넘긴다.
      */
+    /** 줄일 결제로 고를 수 있는 곳: 쉼표가 결제 직전에 감지하는 앱(배민 · 무신사 · 쿠팡)의 카테고리. */
+    static final java.util.EnumSet<Category> PICKABLE = java.util.EnumSet.of(Category.DELIVERY, Category.FASHION, Category.GROCERY, Category.LIVING);
+
     static View reducePicker(Context c, Data d, java.util.function.Consumer<Set<String>> onSubmit) {
         LinearLayout box = Ui.v(c);
         LinearLayout head = Ui.h(c);
@@ -282,8 +285,11 @@ final class ReportViews {
         TextView submit = Ui.button(c, "제출하기", true, null);
         submit.setEnabled(false);
         submit.setAlpha(0.4f);
+        long picked = 0;
         for (Category cat : d.ranked()) {
-            if (cat == Category.OTHER) continue;
+            // MVP: 결제 직전 질문까지 이어지는 곳(배민 · 무신사 · 쿠팡)만 고를 수 있다
+            if (!PICKABLE.contains(cat)) continue;
+            picked += d.sums.getOrDefault(cat, 0L);
             int regret = d.regretCount.getOrDefault(cat, 0);
             LinearLayout row = Ui.h(c);
             row.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -339,6 +345,15 @@ final class ReportViews {
                 submit.animate().alpha(chosen.isEmpty() ? 0.4f : 1f).setDuration(160).start();
             });
             Ui.stack(box, row, Ui.Space.ITEM);
+        }
+        // 나머지(외식 · 분류 안 된 계좌 지출)는 고를 수 없게 한 줄로만
+        long rest = d.total - picked;
+        if (rest > 0) {
+            LinearLayout r = Ui.h(c);
+            Ui.pad(r, c, 14, 6, 14, 2);
+            r.addView(Ui.text(c, "그 밖의 계좌 지출", Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR), Ui.weight1());
+            r.addView(Ui.text(c, Money.won(rest), Ui.Font.SMALL, Ui.MUTED, Ui.REGULAR));
+            Ui.stack(box, r, Ui.Space.ITEM);
         }
         submit.setOnClickListener(v -> { if (!chosen.isEmpty()) onSubmit.accept(new LinkedHashSet<>(chosen)); });
         Ui.stack(box, submit, Ui.Space.BLOCK);
