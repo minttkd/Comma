@@ -139,6 +139,7 @@ public class MainActivity extends Activity {
         }
         if (reviewSheet != null) {
             reviewDismissed = true;
+            reduceDeferred = true;
             hideReview();
             return;
         }
@@ -743,6 +744,7 @@ public class MainActivity extends Activity {
         st.reduceBasis = "";
         st.reduceBasisStart = -1;
         st.reduceMonth = "";
+        st.reduceAskedStart = -1;
         store.saveSettings(st);
         store.clearRecords();
         if (p == Personas.P.JISU) {
@@ -825,7 +827,7 @@ public class MainActivity extends Activity {
         LinearLayout recent = recentRecordsCard(recs);
         add(recent, Ui.Space.ROW);
 
-        maybeShowReview(recs, now);
+        if (!maybeAskReduce(s, recs)) maybeShowReview(recs, now);
     }
 
     /**
@@ -1107,6 +1109,80 @@ public class MainActivity extends Activity {
             return px != py ? Integer.compare(px, py) : Long.compare(y.ts, x.ts);
         });
         showReview(due.get(0), due.size());
+    }
+
+    /** 이 실행 동안 줄일 결제 팝업을 뒤로가기로 미뤘는지 (다음 실행 때 다시 묻는다). */
+    private boolean reduceDeferred = false;
+    /** 팝업이 서서히 나타나는 애니메이션 (렌더 확인 때 끝으로 보낼 수 있게 남겨 둔다). */
+    private android.animation.ValueAnimator popupFade;
+
+    /**
+     * 새 급여 주기에 처음 접속하면: 지난달 쓴 돈을 보고 이번 달 줄이고 싶은 결제를 고르는 팝업.
+     * 제출하면 그 주기엔 다시 묻지 않고, ✕로 닫아도 그 주기엔 다시 묻지 않는다. 뒤로가기는 이번 실행만 미룬다.
+     */
+    private boolean maybeAskReduce(Settings s, List<Record> recs) {
+        if (reviewSheet != null) return true;
+        if (reduceDeferred) return false;
+        LocalDate today = LocalDate.now(zone);
+        LocalDate[] prev = ReportViews.cycleAt(s, today, -1);
+        LocalDate cur = ReportViews.cycleAt(s, today, 0)[0];
+        if (Reduce.submittedFor(s, prev[0]) || s.reduceAskedStart == cur.toEpochDay()) return false;
+        ReportViews.Data d = ReportViews.Data.of(s, recs, prev, zone);
+        if (d.total <= 0) return false;
+        showReducePopup(d, cur);
+        return true;
+    }
+
+    private void showReducePopup(ReportViews.Data d, LocalDate cur) {
+        FrameLayout box = new FrameLayout(this);
+        View dim = new View(this);
+        dim.setBackgroundColor(Ui.DIM);
+        dim.setClickable(true); // 바탕을 눌러도 닫히지 않는다 (✕ 또는 제출)
+        box.addView(dim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout card = new FrameLayout(this);
+        card.setBackground(Ui.round(this, Ui.WHITE, Ui.Radius.CARD));
+        card.setElevation(Ui.dp(this, 12));
+        card.setClickable(true);
+        LinearLayout col = Ui.v(this);
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+        Ui.pad(col, this, 22, 26, 22, 22);
+        col.addView(new Sumsumi(this, Sumsumi.Mood.CURIOUS, true), Ui.square(this, 52));
+        TextView cap = Ui.text(this, "이번 달은", Ui.Font.SMALL, Ui.GREEN, Ui.BOLD);
+        cap.setGravity(Gravity.CENTER);
+        Ui.stack(col, cap, Ui.Space.BLOCK);
+        TextView q = Ui.text(this, "어떤 결제를 줄이고 싶어요?", Ui.Font.HEADING, Ui.TEXT, Ui.BOLD);
+        q.setGravity(Gravity.CENTER);
+        Ui.stack(col, q, Ui.Space.TIGHT);
+        Ui.stack(col, ReportViews.reducePicker(this, d, chosen -> {
+            Settings st = store.settings();
+            Reduce.submit(st, chosen, d);
+            st.reduceAskedStart = cur.toEpochDay();
+            store.saveSettings(st);
+            hideReview();
+            toast("제출했어요");
+            refresh();
+        }), Ui.Space.BLOCK);
+        card.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView x = Ui.closeButton(this, v -> {
+            Settings st = store.settings();
+            st.reduceAskedStart = cur.toEpochDay();
+            store.saveSettings(st);
+            hideReview();
+            refresh();
+        });
+        FrameLayout.LayoutParams xl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        xl.topMargin = xl.rightMargin = Ui.dp(this, 6);
+        card.addView(x, xl);
+        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        dl.leftMargin = dl.rightMargin = Ui.dp(this, 24);
+        box.addView(card, dl);
+        layer.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        reviewSheet = box;
+        // 서서히 나타나기 (첫 프레임부터 0에서 시작; 애니메이션이 없는 환경에서는 그대로 보인다)
+        android.animation.ValueAnimator fade = popupFade = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        fade.setDuration(220);
+        fade.addUpdateListener(an -> box.setAlpha((float) an.getAnimatedValue()));
+        fade.start();
     }
 
     /** 회고 시트: 어두운 바탕 + 아래 시트. 바탕을 누르면 오늘은 다시 묻지 않는다. */

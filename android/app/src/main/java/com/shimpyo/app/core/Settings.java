@@ -48,6 +48,8 @@ public class Settings {
     public String reduceBasis = "";
     /** 기준 달 이름 ("10월"). */
     public String reduceMonth = "";
+    /** 새 급여 주기 팝업(줄일 결제 고르기)을 ✕로 닫은 주기 시작일 epochDay — 그 주기엔 다시 묻지 않는다. */
+    public long reduceAskedStart = -1;
 
     public java.util.List<String> reduceTargetList() {
         java.util.List<String> l = new java.util.ArrayList<>();

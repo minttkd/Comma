@@ -129,6 +129,7 @@ public final class Store {
             o.put("reduceBasisStart", s.reduceBasisStart);
             o.put("reduceBasis", s.reduceBasis);
             o.put("reduceMonth", s.reduceMonth);
+            o.put("reduceAskedStart", s.reduceAskedStart);
             o.put("linkedBank", s.linkedBank);
             o.put("linkedKind", s.linkedKind);
             o.put("linkedNumber", s.linkedNumber);
@@ -173,6 +174,7 @@ public final class Store {
         s.reduceBasisStart = o.optLong("reduceBasisStart", d.reduceBasisStart);
         s.reduceBasis = o.optString("reduceBasis", d.reduceBasis);
         s.reduceMonth = o.optString("reduceMonth", d.reduceMonth);
+        s.reduceAskedStart = o.optLong("reduceAskedStart", d.reduceAskedStart);
         s.linkedBank = o.optString("linkedBank", d.linkedBank);
         s.linkedKind = o.optString("linkedKind", d.linkedKind);
         s.linkedNumber = o.optString("linkedNumber", d.linkedNumber);

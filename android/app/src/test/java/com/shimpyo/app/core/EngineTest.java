@@ -489,9 +489,9 @@ public class EngineTest {
         h.reduceLabel = "배달 음식"; h.reduceMonth = "10월"; h.reduceLastSum = 79_000; h.reduceThisSum = 24_000;
         Question q = QuestionTemplates.build(e, a, 1, h);
         assertEquals("시점", q.type);
-        assertTrue(q.text.startsWith("10월 돌아보기에서 배달 음식을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원이에요."));
+        assertTrue(q.text.startsWith("10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원 쓰셨어요."));
         h.reduceThisSum = 0;
-        assertTrue(QuestionTemplates.reduceSentence(h).endsWith("이번 달은 아직 0원이에요."));
+        assertTrue(QuestionTemplates.reduceSentence(h).endsWith("이번 달은 아직 쓰지 않으셨어요."));
     }
 
     @Test
@@ -509,7 +509,7 @@ public class EngineTest {
         }
         if (t != null) {
             assertTrue(t.contains("후드 집업을 산 뒤"));
-            assertTrue(t.contains("10월 돌아보기에서 옷 · 패션을 줄이기로 하셨어요"));
+            assertTrue(t.contains("10월 회고에서 옷 · 패션 지출을 줄이기로 하셨어요"));
         }
     }
 }

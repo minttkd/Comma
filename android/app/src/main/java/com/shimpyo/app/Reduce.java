@@ -123,12 +123,12 @@ final class Reduce {
         h.reduceThisCount = (int) cur[1];
     }
 
-    /** 홈 말풍선 한마디: "줄이기로 한 배달 음식,\n이번 달 24,000원이에요 (10월 79,000원)". */
+    /** 홈 말풍선 한마디: "줄이기로 한 배달 음식 지출,\n이번 달 24,000원 썼어요 (10월 79,000원)". */
     static String bubbleLine(Settings s, Goal g, long[] cur) {
         String month = s.reduceMonth == null || s.reduceMonth.isEmpty() ? "지난달" : s.reduceMonth;
         String now = g.lateNight() ? cur[1] + "번 · " + Money.won(cur[0]) : Money.won(cur[0]);
         String before = g.lateNight() ? g.lastCount + "번 · " + Money.won(g.lastSum) : Money.won(g.lastSum);
-        if (cur[0] == 0) return "줄이기로 한 " + g.label + ",\n이번 달은 아직 0원이에요! (" + month + " " + before + ")";
-        return "줄이기로 한 " + g.label + ",\n이번 달 " + now + "이에요 (" + month + " " + before + ")";
+        if (cur[0] == 0) return "줄이기로 한 " + g.label + " 지출,\n이번 달은 아직 0원이에요! (" + month + " " + before + ")";
+        return "줄이기로 한 " + g.label + " 지출,\n이번 달 " + now + " 썼어요 (" + month + " " + before + ")";
     }
 }

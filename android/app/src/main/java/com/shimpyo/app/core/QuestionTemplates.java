@@ -42,15 +42,19 @@ public final class QuestionTemplates {
         return (c - 0xAC00) % 28 == 0 ? "를" : "을";
     }
 
-    /** "10월 돌아보기에서 배달 음식을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원이에요." */
+    /** "10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원 쓰셨어요." */
     public static String reduceSentence(History h) {
         if (h == null || h.reduceLabel == null) return "";
         boolean late = "야식".equals(h.reduceLabel);
         String before = late ? h.reduceLastCount + "번 · " + Money.won(h.reduceLastSum) : Money.won(h.reduceLastSum);
-        String now = h.reduceThisSum == 0 ? "이번 달은 아직 0원이에요."
-                : "이번 달은 지금까지 " + (late ? h.reduceThisCount + "번 · " : "") + Money.won(h.reduceThisSum) + "이에요.";
-        return h.reduceMonth + " 돌아보기에서 " + h.reduceLabel + eulReul(h.reduceLabel) + " 줄이기로 하셨어요. "
-                + h.reduceMonth + "엔 " + before + ", " + now;
+        String now = h.reduceThisSum == 0 ? "이번 달은 아직 쓰지 않으셨어요."
+                : "이번 달은 지금까지 " + (late ? h.reduceThisCount + "번 · " : "") + Money.won(h.reduceThisSum) + " 쓰셨어요.";
+        return reduceDecided(h) + " " + h.reduceMonth + "엔 " + before + ", " + now;
+    }
+
+    /** "10월 회고에서 배달 음식 지출을 줄이기로 하셨어요." */
+    public static String reduceDecided(History h) {
+        return h.reduceMonth + " 회고에서 " + h.reduceLabel + " 지출을 줄이기로 하셨어요.";
     }
 
     // ------------------------------------------------------------ 가벼움
@@ -197,7 +201,7 @@ public final class QuestionTemplates {
                 String text;
                 if (h != null && h.regretTitle != null && h.reduceLabel != null)
                     text = "지난번 " + a.app.label + "에서 " + h.regretTitle + eulReul(h.regretTitle) + " 산 뒤 '후회돼요'라고 답했고, "
-                            + h.reduceMonth + " 돌아보기에서 " + h.reduceLabel + eulReul(h.reduceLabel) + " 줄이기로 하셨어요. 이번엔 뭐가 다를까요?";
+                            + h.reduceMonth + " 회고에서 " + h.reduceLabel + " 지출을 줄이기로 하셨어요. 이번엔 뭐가 다를까요?";
                 else if (h != null && h.regretTitle != null)
                     text = "지난번 " + a.app.label + "에서 " + h.regretTitle + eulReul(h.regretTitle) + " 산 뒤 '후회돼요'라고 답했어요. 이번엔 뭐가 다를까요?";
                 else if (h != null && h.reduceLabel != null)
