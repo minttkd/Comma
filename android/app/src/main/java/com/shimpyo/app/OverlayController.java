@@ -205,7 +205,8 @@ final class OverlayController {
                     setConvFlexible(false);
                     super.onMeasure(wSpec, hSpec);
                     int cap = Math.min((int) (ctx.getResources().getDisplayMetrics().heightPixels * SHEET_MAX_RATIO), MeasureSpec.getSize(hSpec) - getPaddingTop() - getPaddingBottom());
-                    if (convScroll != null && sheet.getMeasuredHeight() > cap) {
+                    // 키보드로 올린 만큼 남은 높이가 cap이 되면 시트는 cap에 딱 맞게 재어진다(넘쳐도 cap) → '같음'도 넘친 것으로 보고 대화 영역을 줄인다
+                    if (convScroll != null && sheet.getMeasuredHeight() >= cap) {
                         sl.height = cap;
                         setConvFlexible(true);
                         super.onMeasure(wSpec, hSpec);
@@ -230,7 +231,8 @@ final class OverlayController {
             root.setOnApplyWindowInsetsListener((v, wi) -> {
                 int ime = wi.getInsets(android.view.WindowInsets.Type.ime()).bottom;
                 boolean shown = wi.isVisible(android.view.WindowInsets.Type.ime());
-                if (shown && ime > 0) setKeyboardLift(ime);
+                boolean resized = baseRootHeight > 0 && v.getHeight() > 0 && v.getHeight() < baseRootHeight - Ui.dp(ctx, 120) && keyboardLift == 0;
+                if (shown && ime > 0 && !resized) setKeyboardLift(safeLift(ime));
                 else if (!shown && keyboardLift > 0 && ime == 0 && imeReported) setKeyboardLift(0);
                 if (ime > 0) imeReported = true;
                 return wi;
@@ -267,6 +269,7 @@ final class OverlayController {
         introPlaying = false;
         introView = null;
         if (root != null) {
+            hideKeyboard();
             try {
                 wm.removeView(root);
             } catch (RuntimeException ignored) {
@@ -397,6 +400,7 @@ final class OverlayController {
         if (sheet == null || session == null) return;
         Session s = session;
         smoothChange();
+        hideKeyboard();
         clearKeyboardLift();
         sheet.removeAllViews();
         // 서비스 색: 시트 바탕은 연초록, 말풍선 · 입력칸은 흰색
@@ -428,13 +432,29 @@ final class OverlayController {
     /** 시스템이 키보드 높이를 한 번이라도 알려 줬는지 (그렇다면 키보드가 닫힐 때도 알려 준다). */
     private boolean imeReported = false;
 
-    /** 키보드 높이만큼 시트를 위로 올린다. 시스템이 창을 줄여 주거나(resize) 키보드 높이를 알려 주면 그 값, 모르면 화면의 40%. */
+    /** 키보드가 없을 때의 창 높이 (시스템이 창을 줄였는지 알아보는 기준). */
+    private int baseRootHeight = 0;
+    /** 키보드 높이를 모를 때 · 실제보다 작게 알려 줄 때를 대비한 최소 높이: 화면의 48%. 덜 올려 입력칸이 가리는 것보다 조금 더 올리는 쪽이 낫다. */
+    private static final float MIN_LIFT_RATIO = 0.48f;
+
+    private int safeLift(int ime) {
+        int full = ctx.getResources().getDisplayMetrics().heightPixels;
+        return Math.max(ime + Ui.dp(ctx, 8), (int) (full * MIN_LIFT_RATIO));
+    }
+
+    /**
+     * 키보드 높이만큼 시트를 위로 올린다. 시스템이 창을 줄여 줬으면 그대로 두고,
+     * 아니면 알려 준 키보드 높이와 화면의 48% 중 큰 만큼 올려 입력칸이 늘 키보드 위에 오게 한다.
+     */
     private void liftForKeyboard() {
         if (root == null) return;
+        if (keyboardLift == 0 && root.getHeight() > 0) baseRootHeight = Math.max(baseRootHeight, root.getHeight());
         root.postDelayed(() -> {
             if (root == null) return;
             int h = root.getHeight();
-            int full = ctx.getResources().getDisplayMetrics().heightPixels;
+            if (keyboardLift == 0 && baseRootHeight > 0 && h > 0 && h < baseRootHeight - Ui.dp(ctx, 120)) {
+                return; // 시스템이 이미 창을 키보드 위로 줄였다 → 따로 올리지 않는다
+            }
             int ime = 0;
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.view.WindowInsets wi = root.getRootWindowInsets();
@@ -448,10 +468,17 @@ final class OverlayController {
                 int covered = loc[1] + h - vis.bottom;
                 if (covered > Ui.dp(ctx, 120)) ime = covered;
             }
-            if (ime == 0 && h > 0 && h < full - Ui.dp(ctx, 160)) ime = -1; // 시스템이 이미 창을 줄였다 → 따로 올리지 않는다
-            if (ime == 0) ime = (int) (full * 0.40f);
-            setKeyboardLift(Math.max(0, ime));
+            setKeyboardLift(safeLift(ime));
         }, 280);
+    }
+
+    /** 키보드를 닫는다: 답을 보냈을 때 · 화면이 바뀔 때 · 쉼표 창을 닫을 때. 닫지 않으면 일부 키보드는 쉼표가 사라진 뒤에도 빈 회색 판으로 남는다. */
+    private void hideKeyboard() {
+        if (root == null) return;
+        View f = root.findFocus();
+        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null && root.getWindowToken() != null) imm.hideSoftInputFromWindow(root.getWindowToken(), 0);
+        if (f != null) f.clearFocus();
     }
 
     private void setKeyboardLift(int px) {
