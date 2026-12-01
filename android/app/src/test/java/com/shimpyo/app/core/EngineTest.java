@@ -463,7 +463,7 @@ public class EngineTest {
                 QuestionTemplates.build(e, a, 0, new QuestionTemplates.History()), QuestionTemplates.build(e, a, 1, new QuestionTemplates.History()));
         String[] r = QuestionTemplates.fallbackSummary(e, a, qs, java.util.Arrays.asList("그냥 당겨요", "잘 모르겠어요"));
         // 답을 늘어놓지 않고 무슨 뜻인지 풀어 쓴다
-        assertEquals("끼니 대신이 아니라 그냥 당겨서 시키는 거고, 주말까지 미룰 수 있을지는 아직 모르겠다고 하셨어요.", r[0]);
+        assertEquals("그냥 당겨서 시키고, 미룰지는 아직 모르겠다고 하셨어요.", r[0]);
         assertFalse(r[0].contains("'"));
         assertTrue(r[1].contains(Money.won(e.overLimit)));
         assertTrue(r[1].contains("미루"));
@@ -486,12 +486,15 @@ public class EngineTest {
         PaymentAttempt a = attempt(TargetApp.BAEMIN, 23_000, "교촌 허니콤보", null, false);
         Evaluation e = TriggerEngine.evaluate(a, settings(), recs, at(19, 0), Z, 0);
         QuestionTemplates.History h = new QuestionTemplates.History();
-        h.reduceLabel = "배달 음식"; h.reduceMonth = "10월"; h.reduceLastSum = 79_000; h.reduceThisSum = 24_000;
+        h.reduceLabel = "배달 음식"; h.reduceMonth = "10월"; h.reduceLastSum = 79_000; h.reduceThisSum = 24_000; h.reducePayAmount = 23_000;
         Question q = QuestionTemplates.build(e, a, 1, h);
         assertEquals("시점", q.type);
+        // 이번 결제까지 47,000원 → 10월(79,000원)의 절반을 넘으니 금액까지 말한다
         assertTrue(q.text.startsWith("10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원 쓰셨어요."));
+        // 아직 많이 안 썼으면(0원 + 23,000원 < 39,500원) 결심 한 줄만
         h.reduceThisSum = 0;
-        assertTrue(QuestionTemplates.reduceSentence(h).endsWith("이번 달은 아직 쓰지 않으셨어요."));
+        assertEquals("10월 회고에서 배달 음식 지출을 줄이기로 하셨어요.", QuestionTemplates.reduceSentence(h));
+        assertEquals("10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 주말까지 미뤄도 괜찮을까요?", QuestionTemplates.build(e, a, 1, h).text);
     }
 
     @Test
@@ -508,8 +511,15 @@ public class EngineTest {
             if ("과거 연결".equals(q.type)) t = q.text;
         }
         if (t != null) {
-            assertTrue(t.contains("후드 집업을 산 뒤"));
+            assertTrue(t.startsWith("지난번 산 후드 집업은 '후회돼요'라고 하셨고,"));
             assertTrue(t.contains("10월 회고에서 옷 · 패션 지출을 줄이기로 하셨어요"));
         }
+    }
+
+    @Test
+    public void nearlySameQuestionIsDetected() {
+        assertTrue(com.shimpyo.app.ClaudeClientAccess.similar("지금 끼니 대신인 거예요, 그냥 당기는 거예요?", "지금 끼니 대신인 거예요, 그냥 당기는 거예요?"));
+        assertTrue(com.shimpyo.app.ClaudeClientAccess.similar("이 결제면 오늘 한도를 17,000원 넘어요. 끼니 대신인 거예요, 그냥 당기는 거예요?", "끼니 대신인 거예요, 그냥 당기는 거예요?"));
+        assertFalse(com.shimpyo.app.ClaudeClientAccess.similar("지금 끼니 대신인 거예요, 그냥 당기는 거예요?", "10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 주말까지 미뤄도 괜찮을까요?"));
     }
 }

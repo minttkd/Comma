@@ -99,7 +99,8 @@ final class OverlayController {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
             p.gravity = Gravity.BOTTOM;
-            p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+            // 키보드가 떠도 시스템이 창 크기를 바꾸지 않게 하고, 시트 올리기는 직접 한 번에 한다 (화면이 두 번 출렁이지 않게)
+            p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
             try {
                 wm.addView(root, p);
             } catch (RuntimeException e) {
@@ -231,8 +232,8 @@ final class OverlayController {
             root.setOnApplyWindowInsetsListener((v, wi) -> {
                 int ime = wi.getInsets(android.view.WindowInsets.Type.ime()).bottom;
                 boolean shown = wi.isVisible(android.view.WindowInsets.Type.ime());
-                boolean resized = baseRootHeight > 0 && v.getHeight() > 0 && v.getHeight() < baseRootHeight - Ui.dp(ctx, 120) && keyboardLift == 0;
-                if (shown && ime > 0 && !resized) setKeyboardLift(safeLift(ime));
+                // 이미 올려 둔 높이보다 키보드가 더 클 때만 더 올린다 (글자를 칠 때마다 오르내리지 않게)
+                if (shown && ime > 0 && keyboardLift > 0 && safeLift(ime) > keyboardLift) setKeyboardLift(safeLift(ime));
                 else if (!shown && keyboardLift > 0 && ime == 0 && imeReported) setKeyboardLift(0);
                 if (ime > 0) imeReported = true;
                 return wi;
@@ -432,8 +433,6 @@ final class OverlayController {
     /** 시스템이 키보드 높이를 한 번이라도 알려 줬는지 (그렇다면 키보드가 닫힐 때도 알려 준다). */
     private boolean imeReported = false;
 
-    /** 키보드가 없을 때의 창 높이 (시스템이 창을 줄였는지 알아보는 기준). */
-    private int baseRootHeight = 0;
     /** 키보드 높이를 모를 때 · 실제보다 작게 알려 줄 때를 대비한 최소 높이: 화면의 48%. 덜 올려 입력칸이 가리는 것보다 조금 더 올리는 쪽이 낫다. */
     private static final float MIN_LIFT_RATIO = 0.48f;
 
@@ -443,18 +442,14 @@ final class OverlayController {
     }
 
     /**
-     * 키보드 높이만큼 시트를 위로 올린다. 시스템이 창을 줄여 줬으면 그대로 두고,
-     * 아니면 알려 준 키보드 높이와 화면의 48% 중 큰 만큼 올려 입력칸이 늘 키보드 위에 오게 한다.
+     * 입력칸을 누르면 키보드가 올라오는 것과 함께 시트를 한 번에 올린다 (화면의 48%, 키보드가 그보다 크면 그만큼).
+     * 올린 뒤에는 키보드가 더 클 때만 더 올리고, 내려가는 건 키보드를 닫을 때뿐이다.
      */
     private void liftForKeyboard() {
         if (root == null) return;
-        if (keyboardLift == 0 && root.getHeight() > 0) baseRootHeight = Math.max(baseRootHeight, root.getHeight());
+        if (keyboardLift == 0) setKeyboardLift(safeLift(0));
         root.postDelayed(() -> {
-            if (root == null) return;
-            int h = root.getHeight();
-            if (keyboardLift == 0 && baseRootHeight > 0 && h > 0 && h < baseRootHeight - Ui.dp(ctx, 120)) {
-                return; // 시스템이 이미 창을 키보드 위로 줄였다 → 따로 올리지 않는다
-            }
+            if (root == null || keyboardLift == 0) return;
             int ime = 0;
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.view.WindowInsets wi = root.getRootWindowInsets();
@@ -465,11 +460,11 @@ final class OverlayController {
                 root.getWindowVisibleDisplayFrame(vis);
                 int[] loc = new int[2];
                 root.getLocationOnScreen(loc);
-                int covered = loc[1] + h - vis.bottom;
+                int covered = loc[1] + root.getHeight() - vis.bottom;
                 if (covered > Ui.dp(ctx, 120)) ime = covered;
             }
-            setKeyboardLift(safeLift(ime));
-        }, 280);
+            if (safeLift(ime) > keyboardLift) setKeyboardLift(safeLift(ime));
+        }, 320);
     }
 
     /** 키보드를 닫는다: 답을 보냈을 때 · 화면이 바뀔 때 · 쉼표 창을 닫을 때. 닫지 않으면 일부 키보드는 쉼표가 사라진 뒤에도 빈 회색 판으로 남는다. */
@@ -604,7 +599,11 @@ final class OverlayController {
             }
             if (!q.chips.isEmpty()) {
                 List<TextView> chips = new ArrayList<>();
-                for (Question.Chip c : q.chips) chips.add(Ui.chipCompact(ctx, c.label, v -> answer(s, c.label, c.decision)));
+                final int qi = s.index;
+                for (Question.Chip c : q.chips) chips.add(Ui.chipCompact(ctx, c.label, v -> {
+                    if (s.index != qi || s.loading) return; // 두 번 눌러도 한 번만 (같은 질문이 반복되지 않게)
+                    answer(s, c.label, c.decision);
+                }));
                 add(Ui.chipFlow(ctx, chips), Ui.Space.STACK);
             }
             add(chatInput(s, false), Ui.Space.STACK);
@@ -627,7 +626,9 @@ final class OverlayController {
         Ui.pad(send, ctx, Ui.Pad.SEND_LEFT, Ui.Pad.INPUT_V, Ui.Pad.INPUT_H, Ui.Pad.INPUT_V);
         send.setVisibility(draft.trim().isEmpty() ? View.GONE : View.VISIBLE);
         box.addView(send);
+        final int qi = s.index;
         Runnable submit = () -> {
+            if (s.index != qi || s.loading) return; // 보내기 · 키보드 [보내기]가 겹쳐도 한 번만
             String t = in.getText().toString().trim();
             if (t.length() < 2) {
                 in.setError("두 글자 이상 적어 주세요");
@@ -701,7 +702,7 @@ final class OverlayController {
             t.setLineSpacing(Ui.dp(ctx, 7), 1.0f);
             android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(Ui.keepAll(s.summaryText));
             if (s.adviceText != null && !s.adviceText.isEmpty()) {
-                sb.append(' ');
+                sb.append('\n');
                 int from = sb.length();
                 sb.append(Ui.keepAll(s.adviceText));
                 sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.GREEN), from, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

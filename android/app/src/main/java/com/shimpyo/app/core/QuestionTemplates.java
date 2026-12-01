@@ -32,6 +32,14 @@ public final class QuestionTemplates {
         public String reduceMonth;
         public long reduceLastSum, reduceThisSum;
         public int reduceLastCount, reduceThisCount;
+        /** 지금 하려는 결제 금액 (결심한 지출에 이번 결제까지 더해 많이 쓴 편인지 볼 때). */
+        public long reducePayAmount;
+    }
+
+    /** 받침이 있으면 "은", 없으면 "는". */
+    static String eunNeun(String word) {
+        String r = eulReul(word);
+        return r.equals("을") ? "은" : r.equals("를") ? "는" : "은(는)";
     }
 
     /** 받침이 있으면 "을", 없으면 "를". */
@@ -45,11 +53,19 @@ public final class QuestionTemplates {
     /** "10월 회고에서 배달 음식 지출을 줄이기로 하셨어요. 10월엔 79,000원, 이번 달은 지금까지 24,000원 쓰셨어요." */
     public static String reduceSentence(History h) {
         if (h == null || h.reduceLabel == null) return "";
+        if (!reduceSpentMuch(h)) return reduceDecided(h); // 아직 많이 안 썼으면 결심 한 줄만 (질문을 짧게)
         boolean late = "야식".equals(h.reduceLabel);
         String before = late ? h.reduceLastCount + "번 · " + Money.won(h.reduceLastSum) : Money.won(h.reduceLastSum);
         String now = h.reduceThisSum == 0 ? "이번 달은 아직 쓰지 않으셨어요."
                 : "이번 달은 지금까지 " + (late ? h.reduceThisCount + "번 · " : "") + Money.won(h.reduceThisSum) + " 쓰셨어요.";
         return reduceDecided(h) + " " + h.reduceMonth + "엔 " + before + ", " + now;
+    }
+
+    /** 이번 결제까지 더하면 지난달(기준 달)의 절반 이상을 쓰게 되는지 — 그럴 때만 금액까지 말한다. */
+    public static boolean reduceSpentMuch(History h) {
+        if (h == null || h.reduceLabel == null) return false;
+        if ("야식".equals(h.reduceLabel)) return h.reduceLastCount > 0 && (h.reduceThisCount + 1) * 2 >= h.reduceLastCount;
+        return h.reduceLastSum > 0 && (h.reduceThisSum + h.reducePayAmount) * 2 >= h.reduceLastSum;
     }
 
     /** "10월 회고에서 배달 음식 지출을 줄이기로 하셨어요." */
@@ -200,10 +216,10 @@ public final class QuestionTemplates {
             case "과거 연결": {
                 String text;
                 if (h != null && h.regretTitle != null && h.reduceLabel != null)
-                    text = "지난번 " + a.app.label + "에서 " + h.regretTitle + eulReul(h.regretTitle) + " 산 뒤 '후회돼요'라고 답했고, "
+                    text = "지난번 산 " + h.regretTitle + eunNeun(h.regretTitle) + " '후회돼요'라고 하셨고, "
                             + h.reduceMonth + " 회고에서 " + h.reduceLabel + " 지출을 줄이기로 하셨어요. 이번엔 뭐가 다를까요?";
                 else if (h != null && h.regretTitle != null)
-                    text = "지난번 " + a.app.label + "에서 " + h.regretTitle + eulReul(h.regretTitle) + " 산 뒤 '후회돼요'라고 답했어요. 이번엔 뭐가 다를까요?";
+                    text = "지난번 산 " + h.regretTitle + eunNeun(h.regretTitle) + " '후회돼요'라고 하셨어요. 이번엔 뭐가 다를까요?";
                 else if (h != null && h.reduceLabel != null)
                     text = reduceSentence(h) + " 이번엔 뭐가 다를까요?";
                 else if (e.has(Trigger.LATE_NIGHT) && h != null && h.habitChosen)
@@ -247,7 +263,7 @@ public final class QuestionTemplates {
     /**
      * 결정 단계의 "내 답 정리 + 추천 방향" 기본 문장 (AI가 없거나 늦을 때). [0]=정리, [1]=추천.
      * 정리는 답을 따옴표로 늘어놓지 않고, 질문에 비추어 그 답이 무슨 뜻인지 풀어 쓴다
-     * (예: "끼니 대신이 아니라 그냥 당겨서 시키는 거고, 주말까지 미룰 수 있을지는 아직 모르겠다고 하셨어요.").
+     * (예: "그냥 당겨서 시키고, 미룰지는 아직 모르겠다고 하셨어요."). 결정 화면이 길지 않게 짧게 쓴다.
      * 추천은 오늘 한도·여윳돈 같은 계산값만 근거로 삼고, 결정은 사용자에게 남긴다.
      */
     public static String[] fallbackSummary(Evaluation e, PaymentAttempt a, List<Question> questions, List<String> answers) {
@@ -269,11 +285,11 @@ public final class QuestionTemplates {
         }
         String advice;
         if (e.has(Trigger.FIN_RISK) && e.overLimit > 0) {
-            advice = "오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. 오늘은 미루고 내일 다시 생각해 보는 쪽을 추천해요.";
+            advice = "오늘 한도를 " + Money.won(e.overLimit) + " 넘어요. 내일로 미루는 건 어때요?";
         } else if (e.zeroOrBelow || e.remainingAfter <= 0) {
-            advice = "이번 달 여윳돈이 빠듯해요. 꼭 필요한 게 아니라면 미루는 쪽을 추천해요.";
+            advice = "이번 달 여윳돈이 빠듯해요. 꼭 필요한 게 아니면 미루는 건 어때요?";
         } else {
-            advice = "오늘 한도 안이에요. 필요한 거라면 괜찮고, 확신이 없다면 하루만 미뤄 봐도 좋아요.";
+            advice = "오늘 한도 안이에요. 확신이 없으면 하루만 미뤄 봐도 좋아요.";
         }
         return new String[]{summary, advice};
     }
@@ -285,36 +301,37 @@ public final class QuestionTemplates {
 
     /** 답 하나가 그 질문에서 무슨 뜻인지: [0] 이어지는 꼴("…고"), [1] 끝맺는 꼴("…요"). */
     static String[] meaning(Question q, String answer, PaymentAttempt a) {
+        // 짧게: [이어 쓸 때, 끝낼 때]. 예) "그냥 당겨서 시키고, 미룰지는 아직 모르겠다고 하셨어요."
         String t = answer == null ? "" : answer.trim();
         boolean baemin = a != null && a.app == TargetApp.BAEMIN;
         String type = q == null ? "" : q.type;
         switch (t) {
-            case "끼니 대신이에요": return new String[]{"끼니 대신 시키는 거고", "끼니 대신 시키는 거라고 하셨어요"};
-            case "그냥 당겨요": return new String[]{"끼니 대신이 아니라 그냥 당겨서 시키는 거고", "끼니 대신이 아니라 그냥 당겨서 시키는 거라고 하셨어요"};
+            case "끼니 대신이에요": return new String[]{"끼니 대신이고", "끼니 대신이라고 하셨어요"};
+            case "그냥 당겨요": return new String[]{"그냥 당겨서 시키고", "그냥 당겨서 시킨다고 하셨어요"};
             case "특별한 날이에요": return new String[]{"오늘은 특별한 날이고", "오늘은 특별한 날이라고 하셨어요"};
-            case "그냥 먹고 싶어요": return new String[]{"특별한 날은 아니지만 먹고 싶은 거고", "특별한 날은 아니지만 먹고 싶은 거라고 하셨어요"};
+            case "그냥 먹고 싶어요": return new String[]{"그냥 먹고 싶고", "그냥 먹고 싶다고 하셨어요"};
             case "다 떨어졌어요": return new String[]{"쓰던 게 다 떨어졌고", "쓰던 게 다 떨어졌다고 하셨어요"};
-            case "아직 조금 있어요": return new String[]{"쓰던 게 아직 조금 남아 있고", "쓰던 게 아직 조금 남아 있다고 하셨어요"};
-            case "없어서요": return new String[]{"가진 게 없어서 사려는 거고", "가진 게 없어서 사려는 거라고 하셨어요"};
-            case "마음에 들어서요": return new String[]{"꼭 필요해서라기보다 마음에 들어서 사려는 거고", "꼭 필요해서라기보다 마음에 들어서 사려는 거라고 하셨어요"};
-            case "둘 다예요": return new String[]{"필요하기도 하고 마음에도 들어서 사려는 거고", "필요하기도 하고 마음에도 든다고 하셨어요"};
-            case "필요해요": return new String[]{"필요해서 사려는 거고", "필요해서 사려는 거라고 하셨어요"};
-            case "갖고 싶어요": return new String[]{"필요하다기보다 갖고 싶은 거고", "필요하다기보다 갖고 싶은 거라고 하셨어요"};
+            case "아직 조금 있어요": return new String[]{"쓰던 게 아직 남았고", "쓰던 게 아직 남았다고 하셨어요"};
+            case "없어서요": return new String[]{"없어서 사려는 거고", "없어서 사려는 거라고 하셨어요"};
+            case "마음에 들어서요": return new String[]{"필요보다 마음에 들어서고", "필요보다 마음에 들어서라고 하셨어요"};
+            case "둘 다예요": return new String[]{"필요하고 마음에도 들고", "필요하고 마음에도 든다고 하셨어요"};
+            case "필요해요": return new String[]{"필요해서고", "필요하다고 하셨어요"};
+            case "갖고 싶어요": return new String[]{"필요보다 갖고 싶어서고", "필요보다 갖고 싶다고 하셨어요"};
             case "잘 모르겠어요":
                 switch (type) {
-                    case "필요vs욕구": return new String[]{"왜 " + (baemin ? "시키고" : "사고") + " 싶은지는 아직 분명하지 않고", "왜 " + (baemin ? "시키고" : "사고") + " 싶은지는 아직 분명하지 않다고 하셨어요"};
-                    case "시점": return baemin
-                            ? new String[]{"주말까지 미룰 수 있을지는 아직 모르겠고", "주말까지 미룰 수 있을지는 아직 모르겠다고 하셨어요"}
-                            : new String[]{"다음으로 미뤄도 될지는 아직 모르겠고", "다음으로 미뤄도 될지는 아직 모르겠다고 하셨어요"};
-                    case "패턴": return new String[]{"주말로 미룰지는 아직 정하지 못했고", "주말로 미룰지는 아직 정하지 못했다고 하셨어요"};
-                    case "미래의 나": return new String[]{"결제한 뒤 남은 기간을 어떻게 지낼지는 아직 확신이 없고", "결제한 뒤 남은 기간을 어떻게 지낼지는 아직 확신이 없다고 하셨어요"};
-                    default: return new String[]{"아직 마음을 정하지 못했고", "아직 마음을 정하지 못했다고 하셨어요"};
+                    case "필요vs욕구": return new String[]{"이유는 아직 모르겠고", "이유는 아직 모르겠다고 하셨어요"};
+                    case "시점":
+                    case "패턴": return new String[]{"미룰지는 아직 모르겠고", "미룰지는 아직 모르겠다고 하셨어요"};
+                    case "미래의 나": {
+                        String v = baemin ? "시킬지는" : "살지는";
+                        return new String[]{"지금 " + v + " 아직 모르겠고", "지금 " + v + " 아직 모르겠다고 하셨어요"};
+                    }
+                    default: return new String[]{"아직 마음을 못 정했고", "아직 마음을 못 정했다고 하셨어요"};
                 }
             default:
                 break;
         }
-        if ("과거 연결".equals(type)) // 직접 쓴 답: 사용자의 말을 그대로 옮기되, 무엇에 대한 답인지 붙인다
-            return new String[]{"지난번과 다른 점으로는 '" + t + "'라고 하셨고", "지난번과 다른 점으로는 '" + t + "'라고 하셨어요"};
+        // 직접 쓴 답은 그 말을 그대로 옮긴다
         return new String[]{"'" + t + "'라고 하셨고", "'" + t + "'라고 하셨어요"};
     }
 

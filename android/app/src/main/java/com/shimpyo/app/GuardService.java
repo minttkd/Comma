@@ -425,7 +425,10 @@ public class GuardService extends AccessibilityService implements OverlayControl
         long now = System.currentTimeMillis();
         boolean late = s.eval != null && s.eval.lateHour;
         Reduce.Goal g = Reduce.matchFor(st, s.attempt.app, s.attempt.isFood, late, java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate());
-        if (g != null) Reduce.fill(h, st, g, Reduce.thisMonth(st, recs, g, now, zone));
+        if (g != null) {
+            Reduce.fill(h, st, g, Reduce.thisMonth(st, recs, g, now, zone));
+            h.reducePayAmount = s.attempt.amount;
+        }
         return h;
     }
 
