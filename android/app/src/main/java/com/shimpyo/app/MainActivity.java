@@ -871,7 +871,9 @@ public class MainActivity extends Activity {
         Ui.inline(bubble, t, 0);
         Ui.inline(bubble, Ui.text(this, "›", Ui.Font.HEADING, Ui.MUTED, Ui.REGULAR), Ui.Space.TIGHT);
         // 폭은 글자와 › 만큼만 (› 가 오른쪽 끝에 떨어져 붙지 않게), 높이는 숨숨이 높이만큼 채워 위아래 빈 칸이 없다
-        row.addView(bubble, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // 글이 길어 줄이 늘어도 잘리지 않게 높이는 글에 맞추되, 최소 숨숨이 높이만큼
+        bubble.setMinimumHeight(Ui.dp(this, HOME_SPEECH_FACE));
+        row.addView(bubble, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         int[] idx = {0};
         row.setOnClickListener(v -> {
             if (idx[0] == 0) open(PAGE_STOPPED);
